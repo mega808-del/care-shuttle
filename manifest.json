@@ -1,14 +1,14 @@
 {
-  "name": "복지센터 차량 배차 · CareShuttle",
-  "short_name": "차량배차",
-  "description": "복지센터·주간보호센터 차량 배차표를 만들고 카카오톡·문자로 바로 공유하는 앱",
+  "name": "송영 배차 · CareShuttle",
+  "short_name": "송영배차",
+  "description": "복지센터 송영(탑승·하차) 배차를 클릭 몇 번으로 끝내고 카카오톡으로 공유하는 앱",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#EEF2F7",
+  "background_color": "#EDF1F7",
   "theme_color": "#123B6D",
   "categories": ["productivity", "utilities"],
   "icons": [

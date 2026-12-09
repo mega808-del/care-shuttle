@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123B6D">
-<meta name="description" content="복지센터·주간보호센터 차량 배차표를 만들고 카카오톡·문자로 바로 공유하는 앱">
-<title>복지센터 차량 배차 · CareShuttle</title>
+<meta name="description" content="복지센터 송영(탑승·하차) 배차를 클릭 몇 번으로 끝내는 앱">
+<title>송영 배차 · CareShuttle</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/icon-192.png">
@@ -16,145 +16,162 @@
 <header class="app-header">
   <div class="brand">
     <span class="brand-mark" aria-hidden="true">🚐</span>
-    <span class="brand-text">
-      <span class="brand-title" id="hdrCenter">행복복지센터</span>
-      <span class="brand-sub">차량 배차</span>
-    </span>
+    <span class="brand-title" id="hdrTitle">행복복지센터</span>
   </div>
+  <button class="nav-btn" id="btnScreen" type="button">⚙ 설정</button>
 </header>
-
-<nav class="tabs" role="tablist" aria-label="화면">
-  <button class="tab active" role="tab" data-tab="board" aria-selected="true">오늘 배차</button>
-  <button class="tab" role="tab" data-tab="seniors" aria-selected="false">어르신 관리</button>
-  <button class="tab" role="tab" data-tab="vehicles" aria-selected="false">차량 관리</button>
-  <button class="tab" role="tab" data-tab="settings" aria-selected="false">설정·백업</button>
-</nav>
 
 <main id="main">
 
-  <!-- ======================= 오늘 배차 ======================= -->
-  <section id="tab-board" class="pane active" role="tabpanel" aria-label="오늘 배차">
+  <!-- ==================== 사용창 ==================== -->
+  <section id="screen-use" class="screen active" aria-label="송영 사용창">
 
-    <div class="datebar">
-      <button class="icon-btn" id="btnPrevDay" aria-label="이전 날짜">◀</button>
-      <div class="datebox">
-        <div class="datelabel" id="dateLabel">오늘</div>
-        <div class="datesub" id="dateSub">날짜 선택</div>
+    <div class="use-main">
+      <div class="use-left">
+        <div class="use-top">
+          <div class="datebar">
+            <button class="date-nav" id="btnPrevDay" type="button" aria-label="이전 날">◀</button>
+            <label class="date-mid">
+              <span class="date-text" id="dateLabel">12월 9일 (수)</span>
+              <span class="date-sub" id="dateSub">달력에서 날짜 고르기</span>
+              <input type="date" id="dateInput" aria-label="날짜 선택">
+            </label>
+            <button class="date-nav" id="btnNextDay" type="button" aria-label="다음 날">▶</button>
+          </div>
+
+          <div class="daybar" role="group" aria-label="날짜 바로 가기">
+            <button class="daybtn" id="btnToday" type="button" aria-pressed="false">오늘</button>
+            <button class="daybtn" id="btnTomorrow" type="button" aria-pressed="false">내일</button>
+          </div>
+
+          <div class="shiftbar" role="group" aria-label="오전 오후 선택">
+            <button class="shift active" data-shift="am" type="button">오전 <b>탑승</b></button>
+            <button class="shift" data-shift="pm" type="button">오후 <b>하차</b></button>
+          </div>
+
+          <div class="counterbar">
+            <div class="counter" id="counter"></div>
+            <button class="yesterday" id="btnYesterday" type="button">↩ 어제 배정</button>
+          </div>
+
+          <div class="pickbar">
+            <button class="pickbtn vc" id="btnVehicle" type="button">
+              <span class="pb-text">
+                <span class="pb-label">차량</span>
+                <span class="pb-value" id="vehicleLabel">선택</span>
+              </span>
+              <span class="pb-chev" aria-hidden="true">▾</span>
+            </button>
+            <button class="pickbtn" id="btnDriver" type="button">
+              <span class="pb-text">
+                <span class="pb-label">운전</span>
+                <span class="pb-value" id="driverLabel">선택</span>
+              </span>
+              <span class="pb-chev" aria-hidden="true">▾</span>
+            </button>
+          </div>
+        </div>
+
+        <section class="board" id="board" aria-label="송영 사용창"></section>
       </div>
-      <label class="icon-btn date-pick" aria-label="달력에서 날짜 고르기">달력
-        <input type="date" id="dateInput" aria-label="날짜 선택">
-      </label>
-      <button class="icon-btn" id="btnNextDay" aria-label="다음 날짜">▶</button>
-    </div>
 
-    <div class="shift-toggle" role="group" aria-label="오전 오후 선택">
-      <button class="shift active" data-shift="am">오전 <span>탑승</span></button>
-      <button class="shift" data-shift="pm">오후 <span>하차</span></button>
-    </div>
-
-    <div class="quickbar">
-      <button class="qbtn" id="btnYesterday"><span class="qi">↩</span>어제 배정 불러오기</button>
-      <button class="qbtn" id="btnDefault"><span class="qi">★</span>기본 배정 불러오기</button>
-      <button class="qbtn pm-only" id="btnFromAm" hidden><span class="qi">☀</span>오전 명단 가져오기</button>
-      <button class="qbtn sample" id="btnSample"><span class="qi">◈</span>샘플 체험</button>
-    </div>
-
-    <div class="sample-banner" id="sampleBanner" hidden>
-      <span>샘플 데이터로 체험 중입니다.</span>
-      <button class="mini-btn" id="btnClearSample">샘플 지우기</button>
-    </div>
-
-    <div class="board-summary" id="boardSummary"></div>
-
-    <div id="vehicleBoard"></div>
-
-    <section class="unassigned" id="unassignedSection"></section>
-
-    <div class="board-foot">
-      <button class="btn ghost wide" id="btnResetToday">오늘 배차 비우기</button>
+      <section class="waiting" id="waiting" aria-label="대기창">
+        <div class="waiting-head">
+          <span class="wh-title">대기창</span>
+          <span class="wh-badge" id="waitCount">0명</span>
+          <span class="wh-hint">이름을 누르면 차량에 추가</span>
+        </div>
+        <div class="wgrid" id="waitingList"></div>
+      </section>
     </div>
   </section>
 
-  <!-- ======================= 어르신 관리 ======================= -->
-  <section id="tab-seniors" class="pane" role="tabpanel" aria-label="어르신 관리">
-    <div class="panel">
-      <div class="panel-head">
-        <h2>어르신 관리</h2>
-        <span class="chipcount" id="seniorCount">0명</span>
+  <!-- ==================== 설정창 ==================== -->
+  <section id="screen-set" class="screen" aria-label="설정창">
+    <div class="set-head">
+      <h1>설정</h1>
+      <button class="btn primary" id="btnBackUse" type="button">사용창으로 →</button>
+    </div>
+    <p class="set-lead">차량 · 운전 선생님 · 어르신을 한 번만 등록하면, 사용창에서는 누르기만 하면 됩니다.</p>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>🚐 차량</h2>
+        <span class="cnt" id="vehCount">0대</span>
+      </div>
+      <button class="add-btn" id="btnAddVeh" type="button">+ 차량 추가</button>
+      <ul class="mg-list" id="vehList"></ul>
+      <p class="hint">이름·차량번호와 밝은 배경색을 정합니다. 사용창에서 차량을 고르면 그 색으로 바뀝니다.</p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>👤 운전 선생님</h2>
+        <span class="cnt" id="drvCount">0명</span>
+      </div>
+      <button class="add-btn" id="btnAddDrv" type="button">+ 운전 선생님 추가</button>
+      <ul class="mg-list" id="drvList"></ul>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>🧑‍🦳 어르신</h2>
+        <span class="cnt" id="senCount">0명</span>
       </div>
       <div class="row-btns">
-        <button class="btn primary" id="btnSeniorAdd">+ 어르신 등록</button>
-        <button class="btn" id="btnSeniorBulk">일괄 등록</button>
+        <button class="add-btn" id="btnAddSen" type="button">+ 어르신 추가</button>
+        <button class="add-btn" id="btnBulkSen" type="button">일괄 등록</button>
       </div>
-      <ul class="mg-list" id="seniorList"></ul>
-      <p class="hint">기본 차량을 정해 두면 ‘기본 배정 불러오기’로 한 번에 배차할 수 있습니다.</p>
-    </div>
-  </section>
+      <ul class="mg-list" id="senList"></ul>
+      <p class="hint">오전 탑승 시간과 오후 하차 시간을 넣으면 사용창에서 시간순으로 자동 정렬됩니다.</p>
+    </section>
 
-  <!-- ======================= 차량 관리 ======================= -->
-  <section id="tab-vehicles" class="pane" role="tabpanel" aria-label="차량 관리">
-    <div class="panel">
-      <div class="panel-head">
-        <h2>차량 관리</h2>
-        <span class="chipcount" id="vehicleCount">0대</span>
-      </div>
-      <div class="row-btns">
-        <button class="btn primary" id="btnVehicleAdd">+ 차량 등록</button>
-      </div>
-      <ul class="mg-list" id="vehicleList"></ul>
-      <p class="hint">차량 색은 배차표 카드와 공유 이미지에 그대로 쓰입니다. 센터마다 2대부터 10대 이상까지 등록할 수 있습니다.</p>
-    </div>
-  </section>
-
-  <!-- ======================= 설정·백업 ======================= -->
-  <section id="tab-settings" class="pane" role="tabpanel" aria-label="설정·백업">
-    <div class="panel">
+    <section class="card">
       <h2>센터 이름</h2>
-      <p class="hint">공유 이미지와 문자 맨 위에 표시됩니다.</p>
       <div class="field-row">
-        <input type="text" id="centerNameInput" maxlength="30" placeholder="예: 행복복지센터" aria-label="센터 이름">
-        <button class="btn primary" id="btnCenterSave">저장</button>
+        <input type="text" id="centerName" maxlength="30" placeholder="예: 행복복지센터" aria-label="센터 이름">
+        <button class="btn primary" id="btnCenterSave" type="button">저장</button>
       </div>
-    </div>
+      <p class="hint">사용창 위쪽과 공유 이미지 맨 위에 표시됩니다.</p>
+    </section>
 
-    <div class="panel">
+    <section class="card">
       <h2>백업 · 복원</h2>
-      <p class="hint">휴대폰을 바꾸거나 앱 데이터를 지우기 전에 꼭 백업하세요.</p>
       <div class="stack-btns">
-        <button class="btn" id="btnExport">JSON 파일로 내보내기</button>
-        <button class="btn" id="btnImport">JSON 파일 불러오기</button>
+        <button class="btn" id="btnExport" type="button">JSON 파일로 내보내기</button>
+        <button class="btn" id="btnImport" type="button">JSON 파일 불러오기</button>
         <input type="file" id="importFile" accept="application/json,.json" hidden>
       </div>
-    </div>
+      <p class="hint">휴대폰을 바꾸거나 앱 데이터를 지우기 전에 백업하세요.</p>
+    </section>
 
-    <div class="panel">
-      <h2>샘플 데이터</h2>
-      <p class="hint">가상의 3대·12명으로 화면을 미리 체험합니다. 지우면 원래 데이터로 돌아갑니다.</p>
+    <section class="card">
+      <h2>샘플 · 초기화</h2>
       <div class="stack-btns">
-        <button class="btn" id="btnSample2">샘플 체험 시작</button>
-        <button class="btn ghost" id="btnClearSample2">샘플 지우기</button>
+        <button class="btn" id="btnSample" type="button">샘플 체험 (가상 3대 · 12명)</button>
+        <button class="btn ghost" id="btnClearSample" type="button">샘플 지우기</button>
+        <button class="btn danger" id="btnResetAll" type="button">모든 데이터 지우기</button>
       </div>
-    </div>
+      <p class="hint">샘플은 가상의 이름만 씁니다. 지우면 원래 데이터로 돌아갑니다.</p>
+    </section>
 
-    <div class="panel danger-zone">
-      <h2>전체 초기화</h2>
-      <p class="hint">어르신·차량·배차 기록을 모두 지웁니다. 되돌릴 수 없습니다.</p>
-      <button class="btn danger" id="btnResetAll">모든 데이터 지우기</button>
-    </div>
-
-    <div class="panel">
+    <section class="card about">
       <h2>앱 정보</h2>
-      <ul class="about">
-        <li>CareShuttle 1.0 · 복지센터 차량 배차</li>
-        <li>자료는 이 휴대폰 안에만 저장됩니다. 서버로 보내지 않습니다.</li>
+      <ul>
+        <li>CareShuttle 2.0 · 복지센터 송영 배차</li>
+        <li>어르신 이름·차량·배차 기록은 이 휴대폰 안에만 저장됩니다. 서버로 보내지 않습니다.</li>
         <li>인터넷 없이도 사용할 수 있습니다.</li>
       </ul>
+    </section>
+
+    <div class="set-foot">
+      <button class="btn primary wide" id="btnBackUse2" type="button">사용창으로 돌아가기</button>
     </div>
   </section>
 </main>
 
 <div class="sharebar" id="sharebar">
-  <button class="share-btn" id="btnShare">📷 이미지 저장 · 공유</button>
+  <button class="share-btn" id="btnShare" type="button">📷 이미지 저장 · 공유</button>
 </div>
 
 <div id="modalRoot"></div>
