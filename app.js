@@ -1232,7 +1232,20 @@
     const unLines = un.length ? wrapLines(ctx, un.join(', '), cardW - 40) : [];
     const unH = un.length ? 34 + unLines.length * 23 + 12 : 0;
 
-    const headH = 96;
+    // 센터 이름이 길면 글자를 줄이고, 그래도 길면 두 줄로 나눈다
+    const centerName = db.center || '우리 복지센터';
+    const maxTitleW = IMG_W - IMG_PAD * 2;
+    let titleSize = 28;
+    ctx.font = fnt(900, titleSize);
+    while (titleSize > 19 && ctx.measureText(centerName).width > maxTitleW) {
+      titleSize -= 1;
+      ctx.font = fnt(900, titleSize);
+    }
+    let titleLines = wrapLines(ctx, centerName, maxTitleW);
+    if (titleLines.length > 2) titleLines = [titleLines[0], titleLines[1] + '…'];
+    const titleLineH = titleSize + 8;
+
+    const headH = 14 + titleLines.length * titleLineH + 2 + 26 + 22;
     const gap = 12;
     const footH = 34;
     let total = IMG_PAD + headH + 6;
@@ -1252,23 +1265,26 @@
     ctx.fillRect(0, 0, IMG_W, 8);
 
     // ---- 머리말 ----
-    let y = 8 + 22;
+    let y = 8 + 14;
+    ctx.textAlign = 'left';
     ctx.fillStyle = '#0F172A';
-    ctx.font = fnt(900, 28);
-    ctx.textAlign = 'left';
-    ctx.fillText(db.center || '우리 복지센터', IMG_PAD, y + 12);
+    ctx.font = fnt(900, titleSize);
+    titleLines.forEach(function (line) {
+      ctx.fillText(line, IMG_PAD, y + titleSize * 0.72);
+      y += titleLineH;
+    });
 
-    ctx.fillStyle = '#0B4EA2';
-    ctx.font = fnt(900, 17);
-    const shiftTxt = ui.shift === 'am' ? '오전 · 탑승' : '오후 · 하차';
-    ctx.textAlign = 'right';
-    ctx.fillText(shiftTxt, IMG_W - IMG_PAD, y + 10);
-    ctx.textAlign = 'left';
-
-    y += 40;
+    y += 2;
     ctx.fillStyle = '#334155';
     ctx.font = fnt(700, 17);
-    ctx.fillText(longDateLabel(ui.date), IMG_PAD, y);
+    ctx.fillText(longDateLabel(ui.date), IMG_PAD, y + 11);
+
+    const shiftTxt = ui.shift === 'am' ? '오전 · 탑승' : '오후 · 하차';
+    ctx.fillStyle = '#0B4EA2';
+    ctx.font = fnt(900, 17);
+    ctx.textAlign = 'right';
+    ctx.fillText(shiftTxt, IMG_W - IMG_PAD, y + 11);
+    ctx.textAlign = 'left';
 
     y += 26;
     ctx.fillStyle = '#475569';
@@ -1281,7 +1297,7 @@
     } else {
       summary = db.vehicles.length + '대 · 탑승 ' + totalRiders + '명' + (un.length ? ' · 미탑승 ' + un.length + '명' : '');
     }
-    ctx.fillText(summary, IMG_PAD, y);
+    ctx.fillText(summary, IMG_PAD, y + 10);
 
     y = 8 + headH + 6;
 
