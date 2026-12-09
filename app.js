@@ -1904,6 +1904,14 @@
         console.warn('[careshuttle] 서비스워커 등록 실패', err);
       });
     });
+    /* 새 버전이 설치되면 한 번 새로고침해서 바로 최신 화면을 보여 준다 */
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      location.reload();
+    });
   }
 
   /* ===================== 시작 ===================== */
