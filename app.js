@@ -266,26 +266,6 @@
       '</div>';
   }
 
-  function riderRowHTML(r, index, total, vehicle) {
-    const s = seniorById(r.sid);
-    if (!s) return '';
-    return '<div class="rider" data-sid="' + r.sid + '">' +
-      '<div class="rider-main">' +
-        '<span class="order">' + (index + 1) + '</span>' +
-        '<span class="rname">' + esc(s.name) + '</span>' +
-        (s.tag ? '<span class="tag">' + esc(s.tag) + '</span>' : '') +
-        (r.time ? '<button class="time" data-act="time" aria-label="' + esc(s.name) + ' 탑승 시각 ' + esc(r.time) + '">' + esc(r.time) + '</button>' : '') +
-      '</div>' +
-      '<div class="rider-actions">' +
-        '<button data-act="up" aria-label="' + esc(s.name) + ' 위로">▲</button>' +
-        '<button data-act="down" aria-label="' + esc(s.name) + ' 아래로">▼</button>' +
-        '<button data-act="move">차량</button>' +
-        '<button data-act="time">시간</button>' +
-        '<button data-act="remove" class="danger">제외</button>' +
-      '</div>' +
-    '</div>';
-  }
-
   function vehicleCardHTML(v) {
     const day = curDay();
     const riders = ridersOf(v.id);
@@ -422,7 +402,8 @@
       action: {
         label: '되돌리기',
         run: function () {
-          day.riders.splice(Math.min(i, day.riders.length), 0, removed);
+          const fresh = curDay();
+          fresh.riders.splice(Math.min(i, fresh.riders.length), 0, removed);
           saveDay();
           renderBoard();
         }
@@ -1509,7 +1490,7 @@
   /* =========================================================
      14. 공유 모달
      ========================================================= */
-  const shareState = { mode: 'full', vid: null, url: '', name: '' };
+  const shareState = { mode: 'full', vid: null, url: '' };
 
   function openShare() {
     if (!db.vehicles.length) {
