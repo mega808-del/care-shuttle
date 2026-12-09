@@ -675,6 +675,12 @@
     $('#vehCount').textContent = db.vehicles.length + '대';
     $('#drvCount').textContent = db.drivers.length + '명';
     $('#senCount').textContent = db.seniors.length + '명';
+    const sc = $('#shareCounts');
+    if (sc) {
+      sc.innerHTML = hasAnySetup()
+        ? '지금 보낼 설정: <b>' + esc(shareCountLine(buildSharePayload())) + '</b>'
+        : '<b>아직 보낼 설정이 없습니다.</b> 먼저 아래에서 차량·어르신을 등록하세요.';
+    }
 
     /* 차량 */
     const vl = $('#vehList');
@@ -1595,7 +1601,399 @@
     } else fallback();
   }
 
-  /* ===================== 13. 백업 ===================== */
+  /* ===================== 13. 설정 전달 (링크 · 코드) ===================== */
+  const SHARE_KEY = '#share=';
+
+  function hasAnySetup() {
+    return db.vehicles.length > 0 || db.drivers.length > 0 || db.seniors.length > 0;
+  }
+
+  /* 보내는 내용: 설정만 (차량 · 운전 선생님 · 어르신 · 센터 이름). 배차 기록은 넣지 않는다. */
+  function buildSharePayload() {
+    return {
+      v: 2,
+      centerName: String(db.center || '').slice(0, 30),
+      vehicles: db.vehicles.map(function (v) { return [v.name, v.plate || '', v.color || '']; }),
+      drivers: db.drivers.map(function (d) { return d.name; }),
+      seniors: db.seniors.map(function (s) { return [s.name, s.timeAm || '', s.timePm || '']; })
+    };
+  }
+
+  function bytesToB64u(bytes) {
+    let bin = '';
+    const CH = 0x8000;
+    for (let i = 0; i < bytes.length; i += CH) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+    }
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function b64uToBytes(str) {
+    let s = String(str || '').replace(/-/g, '+').replace(/_/g, '/').replace(/\s+/g, '');
+    while (s.length % 4) s += '=';
+    const bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  /* deflate-raw 압축 — 지원하지 않는 브라우저에서는 null (압축 없이 보낸다) */
+  async function deflateRaw(bytes) {
+    if (typeof window.CompressionStream !== 'function') return null;
+    try {
+      const cs = new window.CompressionStream('deflate-raw');
+      const writer = cs.writable.getWriter();
+      const skip = function () {};
+      writer.write(bytes).catch(skip);
+      writer.close().catch(skip);
+      if (writer.closed && writer.closed.catch) writer.closed.catch(skip);
+      const buf = await new Response(cs.readable).arrayBuffer();
+      return new Uint8Array(buf);
+    } catch (e) { return null; }
+  }
+
+  async function inflateRaw(bytes) {
+    if (typeof window.DecompressionStream !== 'function') throw new Error('broken');
+    const ds = new window.DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    /* 잘린 코드・깨진 코드로 스트림이 오류나도 처리되지 않은 예외가 남지 않게 */
+    const skip = function () {};
+    writer.write(bytes).catch(skip);
+    writer.close().catch(skip);
+    if (writer.closed && writer.closed.catch) writer.closed.catch(skip);
+    const buf = await new Response(ds.readable).arrayBuffer();
+    return new Uint8Array(buf);
+  }
+
+  /* 코드 = 'z'+압축 base64url (압축 가능) / 'p'+base64url (압축 불가 브라우저) */
+  async function makeShareCode() {
+    if (!hasAnySetup()) throw new Error('empty');
+    const raw = new TextEncoder().encode(JSON.stringify(buildSharePayload()));
+    const zipped = await deflateRaw(raw);
+    return (zipped ? 'z' : 'p') + bytesToB64u(zipped || raw);
+  }
+
+  function shareUrlOf(code) {
+    return location.href.split('#')[0] + SHARE_KEY + code;
+  }
+
+  /* 설정 코드 · #share= 링크 · 섞인 글 모두 받아서 해석 */
+  async function readShareCode(input) {
+    let s = String(input == null ? '' : input);
+    const m = s.match(/#share=([^\s&#]+)/);
+    if (m) s = m[1];
+    s = s.trim().replace(/\s+/g, '').replace(/=+$/, '');
+    if (!s) throw new Error('empty');
+    const kind = s.charAt(0);
+    if (kind !== 'z' && kind !== 'p') throw new Error('format');
+    let json;
+    try {
+      const bytes = b64uToBytes(s.slice(1));
+      const plain = kind === 'z' ? await inflateRaw(bytes) : bytes;
+      json = new TextDecoder('utf-8', { fatal: true }).decode(plain);
+    } catch (e) { throw new Error('broken'); }
+    let data;
+    try { data = JSON.parse(json); } catch (e) { throw new Error('broken'); }
+    const p = normalizeSharePayload(data);
+    if (!p) throw new Error('format');
+    return p;
+  }
+
+  /* 들어온 설정을 차량 · 운전 선생님 · 어르신 · 센터 이름으로 정리 */
+  function normalizeSharePayload(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {
+      centerName: String(raw.centerName || raw.center || '').trim().slice(0, 30),
+      vehicles: [], drivers: [], seniors: []
+    };
+    (Array.isArray(raw.vehicles) ? raw.vehicles : []).forEach(function (x) {
+      const arr = Array.isArray(x);
+      const name = String((arr ? x[0] : (x && x.name)) || '').trim().slice(0, 24);
+      if (!name) return;
+      const color = arr ? x[2] : (x && x.color);
+      out.vehicles.push({
+        name: name,
+        plate: String((arr ? x[1] : (x && x.plate)) || '').trim().slice(0, 24),
+        color: isHex(color) ? color : ''
+      });
+    });
+    (Array.isArray(raw.drivers) ? raw.drivers : []).forEach(function (x) {
+      const name = String((typeof x === 'string' ? x : (x && x.name)) || '').trim().slice(0, 24);
+      if (name) out.drivers.push({ name: name });
+    });
+    (Array.isArray(raw.seniors) ? raw.seniors : []).forEach(function (x) {
+      const arr = Array.isArray(x);
+      const name = String((arr ? x[0] : (x && x.name)) || '').trim().slice(0, 24);
+      if (!name) return;
+      out.seniors.push({
+        name: name,
+        timeAm: normTime(arr ? x[1] : (x && (x.timeAm || x.am))),
+        timePm: normTime(arr ? x[2] : (x && (x.timePm || x.pm)))
+      });
+    });
+    if (!out.vehicles.length && !out.drivers.length && !out.seniors.length) return null;
+    return out;
+  }
+
+  function shareErrorText(err) {
+    const code = err && err.message;
+    if (code === 'empty') return '붙여넣은 내용이 없어요. 받은 코드나 링크를 넣어 주세요.';
+    if (code === 'broken') return '설정 코드를 읽지 못했어요. 코드가 중간에 잘렸는지 확인하고, 받은 그대로 다시 붙여넣어 주세요.';
+    return 'CareShuttle 설정 코드가 아니에요. 받은 링크나 코드를 그대로 붙여넣어 주세요.';
+  }
+
+  function shareCountLine(p) {
+    return '차량 ' + p.vehicles.length + '대 · 운전 선생님 ' + p.drivers.length + '명 · 어르신 ' + p.seniors.length + '명';
+  }
+
+  /* 받은 설정을 실제로 적용 — 차량 · 운전 선생님 · 어르신 · 센터 이름을 바꾼다 */
+  function applyShared(p) {
+    const used = {};
+    function pickColor(pref, i) {
+      if (isHex(pref) && !used[String(pref).toLowerCase()]) { used[String(pref).toLowerCase()] = true; return pref; }
+      for (let k = 0; k < PALETTE.length; k++) {
+        if (!used[PALETTE[k].hex.toLowerCase()]) { used[PALETTE[k].hex.toLowerCase()] = true; return PALETTE[k].hex; }
+      }
+      return PALETTE[i % PALETTE.length].hex;
+    }
+    const nx = emptyDB();
+    nx.center = (p.centerName || db.center || nx.center).slice(0, 30);
+    nx.vehicles = p.vehicles.map(function (v, i) {
+      return { id: uid('veh'), name: v.name, plate: v.plate || '', color: pickColor(v.color, i) };
+    });
+    nx.drivers = p.drivers.map(function (d) { return { id: uid('drv'), name: d.name }; });
+    nx.seniors = p.seniors.map(function (s) {
+      return { id: uid('sen'), name: s.name, timeAm: s.timeAm || '', timePm: s.timePm || '' };
+    });
+    /* 지난 배차 기록은 지우지 않고 그대로 둔다 (이름표만 새로 받은 명단으로 교체) */
+    nx.days = db.days || {};
+    nx.sample = false;
+    nx.sampleBackup = null;
+
+    db = nx;
+    ui.activeVid = (db.vehicles[0] || {}).id || '';
+    saveUI();
+    saveDB();
+    render();
+  }
+
+  function clearShareHash() {
+    if ((location.hash || '').indexOf(SHARE_KEY) === 0) {
+      try { history.replaceState(null, '', location.pathname + location.search); }
+      catch (e) { location.hash = ''; }
+    }
+  }
+
+  function copyToClipboard(text) {
+    return new Promise(function (resolve) {
+      const fallback = function () {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-1000px';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          const ok = document.execCommand('copy');
+          ta.remove();
+          resolve(!!ok);
+        } catch (e) { resolve(false); }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { resolve(true); }, fallback);
+      } else fallback();
+    });
+  }
+
+  function openCodeView(code) {
+    openSheet({
+      title: '📋 설정 코드',
+      body: '<p class="hint big">이 코드를 카카오톡·문자로 보내세요.<br>받는 분은 <b>📥 받은 코드 붙여넣기</b>에 그대로 붙여넣으면 됩니다.</p>' +
+        '<div class="field"><label for="shareCodeOut">설정 코드</label>' +
+        '<textarea class="code-area" id="shareCodeOut" readonly spellcheck="false"></textarea></div>' +
+        '<p class="hint">길게 눌러 전체 선택 → 복사해도 됩니다.</p>',
+      buttons: [
+        { label: '닫기' },
+        { label: '복사', kind: 'primary', onClick: function (modal) {
+          const ta = modal.querySelector('#shareCodeOut');
+          copyToClipboard(ta ? ta.value : code).then(function (ok) {
+            toast(ok ? '설정 코드를 복사했어요.' : '코드를 길게 눌러 직접 복사해 주세요.');
+          });
+          return true;
+        } }
+      ],
+      onMount: function (modal) {
+        const ta = modal.querySelector('#shareCodeOut');
+        if (ta) { ta.value = code; ta.select(); }
+      }
+    });
+  }
+
+  let shareBusy = false;
+
+  async function onShareLink() {
+    if (shareBusy) return;
+    shareBusy = true;
+    try {
+      if (!hasAnySetup()) { toast('먼저 차량 · 운전 선생님 · 어르신을 등록해 주세요.'); return; }
+      const code = await makeShareCode();
+      const url = shareUrlOf(code);
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'CareShuttle 설정', text: (db.center || '우리 센터') + ' 송영 배차 설정', url: url });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      const ok = await copyToClipboard(url);
+      if (ok) {
+        toast('설정 링크를 복사했어요. 카카오톡에 붙여넣으세요.', {
+          duration: 3400,
+          action: { label: '코드 보기', run: function () { openCodeView(code); } }
+        });
+      } else openCodeView(code);
+    } catch (err) {
+      if (err && err.message === 'empty') toast('먼저 차량 · 운전 선생님 · 어르신을 등록해 주세요.');
+      else toast('설정 링크를 만들지 못했어요. 잠시 뒤 다시 해 주세요.');
+    } finally { shareBusy = false; }
+  }
+
+  async function onCopyCode() {
+    if (shareBusy) return;
+    shareBusy = true;
+    try {
+      if (!hasAnySetup()) { toast('먼저 차량 · 운전 선생님 · 어르신을 등록해 주세요.'); return; }
+      const code = await makeShareCode();
+      const ok = await copyToClipboard(code);
+      if (ok) {
+        toast('설정 코드를 복사했어요. 카카오톡에 붙여넣으세요.', {
+          duration: 3400,
+          action: { label: '코드 보기', run: function () { openCodeView(code); } }
+        });
+      } else openCodeView(code);
+    } catch (err) {
+      toast('설정 코드를 만들지 못했어요. 잠시 뒤 다시 해 주세요.');
+    } finally { shareBusy = false; }
+  }
+
+  function setShareMsg(modal, msg) {
+    const el = modal.querySelector('#shareInMsg');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.style.color = msg ? 'var(--danger)' : '';
+  }
+
+  async function submitShareInput(modal) {
+    const ta = modal.querySelector('#shareIn');
+    const raw = ta ? ta.value : '';
+    if (!String(raw).trim()) { setShareMsg(modal, shareErrorText(new Error('empty'))); return; }
+    setShareMsg(modal, '');
+    const btn = modal.querySelector('.modal-foot .btn.primary');
+    if (btn) btn.disabled = true;
+    let payload;
+    try { payload = await readShareCode(raw); }
+    catch (err) {
+      if (btn) btn.disabled = false;
+      setShareMsg(modal, shareErrorText(err));
+      return;
+    }
+    if (btn) btn.disabled = false;
+    closeSheet(modal);
+    confirmShared(payload);
+  }
+
+  function openPasteSheet() {
+    openSheet({
+      title: '📥 받은 설정 적용',
+      body: '<p class="hint big">받은 <b>설정 코드</b>나 <b>설정 링크</b>를 아래에 붙여넣으세요.</p>' +
+        '<div class="field"><label for="shareIn">설정 코드 · 링크</label>' +
+        '<textarea id="shareIn" spellcheck="false" autocomplete="off" placeholder="여기를 길게 눌러 [붙여넣기]"></textarea></div>' +
+        '<button class="btn wide" type="button" id="btnPasteFromClip">📋 복사한 내용 붙여넣기</button>' +
+        '<p class="hint" id="shareInMsg"></p>',
+      buttons: [
+        { label: '취소' },
+        { label: '적용하기', kind: 'primary', onClick: function (modal) { submitShareInput(modal); return true; } }
+      ],
+      onMount: function (modal) {
+        const ta = modal.querySelector('#shareIn');
+        const paste = modal.querySelector('#btnPasteFromClip');
+        if (paste) paste.addEventListener('click', function () {
+          setShareMsg(modal, '');
+          let done = false;
+          const fill = function (txt) {
+            done = true;
+            if (!String(txt || '').trim()) {
+              setShareMsg(modal, '클립보드가 비어 있어요. 입력칸을 길게 눌러 [붙여넣기]를 눌러 주세요.');
+              return;
+            }
+            ta.value = txt;
+            ta.focus();
+          };
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            navigator.clipboard.readText().then(fill, function () {
+              if (!done) setShareMsg(modal, '클립보드를 읽지 못했어요. 입력칸을 길게 눌러 [붙여넣기]를 눌러 주세요.');
+            });
+          } else {
+            setShareMsg(modal, '입력칸을 길게 눌러 [붙여넣기]를 눌러 주세요.');
+          }
+        });
+        if (ta) ta.addEventListener('input', function () { setShareMsg(modal, ''); });
+      }
+    });
+  }
+
+  function confirmShared(p) {
+    const line = shareCountLine(p);
+    let body = '<div class="share-sum-name">' + esc(p.centerName || '이름 없는 센터') + '</div>' +
+      '<div class="share-sum">' +
+        '<div><b>' + p.vehicles.length + '</b><span>차량</span></div>' +
+        '<div><b>' + p.drivers.length + '</b><span>운전 선생님</span></div>' +
+        '<div><b>' + p.seniors.length + '</b><span>어르신</span></div>' +
+      '</div>' +
+      '<p class="hint big">' + esc(line) + '</p>';
+    if (hasAnySetup()) {
+      body += '<p class="hint"><b>지금 휴대폰의 ' + shareCountLine({
+        vehicles: db.vehicles, drivers: db.drivers, seniors: db.seniors
+      }) + '</b>이(가) 이 설정으로 바뀝니다. 배차 기록은 그대로 남습니다.</p>';
+    }
+    openSheet({
+      title: '📥 전달받은 설정이 있습니다',
+      body: body,
+      buttons: [
+        { label: '취소', onClick: function () { clearShareHash(); } },
+        { label: '이 설정으로 적용하기', kind: 'primary', onClick: function () {
+          clearShareHash();
+          applyShared(p);
+          toast('설정을 적용했어요 · ' + line, { duration: 3200 });
+        } }
+      ]
+    });
+  }
+
+  async function initShareFromHash() {
+    const h = location.hash || '';
+    if (h.indexOf(SHARE_KEY) !== 0) return;
+    const code = h.slice(SHARE_KEY.length);
+    if (!code) { clearShareHash(); return; }
+    let p;
+    try { p = await readShareCode(code); }
+    catch (err) {
+      clearShareHash();
+      openSheet({
+        title: '📥 전달받은 설정',
+        body: '<p class="hint big">' + esc(shareErrorText(err)) + '</p>',
+        buttons: [{ label: '닫기', kind: 'primary' }]
+      });
+      return;
+    }
+    confirmShared(p);
+  }
+
+  /* ===================== 14. 백업 ===================== */
   function exportJSON() {
     const out = clone(db);
     delete out.sampleBackup;
@@ -1638,7 +2036,7 @@
     reader.readAsText(file);
   }
 
-  /* ===================== 14. 데이터 정규화 ===================== */
+  /* ===================== 15. 데이터 정규화 ===================== */
   function normalizeDB(raw) {
     const out = emptyDB();
     if (!raw || typeof raw !== 'object') return out;
@@ -1725,7 +2123,7 @@
     return out;
   }
 
-  /* ===================== 15. 이벤트 ===================== */
+  /* ===================== 16. 이벤트 ===================== */
   function bind() {
     /* 화면 전환 */
     $('#btnScreen').addEventListener('click', function () {
@@ -1862,6 +2260,9 @@
       if (e.key === 'Enter') { e.preventDefault(); $('#btnCenterSave').click(); }
     });
     $('#btnExport').addEventListener('click', exportJSON);
+    $('#btnShareLink').addEventListener('click', onShareLink);
+    $('#btnCopyCode').addEventListener('click', onCopyCode);
+    $('#btnPasteShare').addEventListener('click', openPasteSheet);
     $('#btnImport').addEventListener('click', function () { $('#importFile').click(); });
     $('#importFile').addEventListener('change', function (e) {
       const f = e.target.files && e.target.files[0];
@@ -1918,6 +2319,8 @@
   bind();
   render();
   registerSW();
+  initShareFromHash();
+  window.addEventListener('hashchange', initShareFromHash);
 
   /* 테스트·디버깅용 */
   window.__cs = {
@@ -1930,7 +2333,10 @@
       };
     },
     draw: function (mode, vid) { return drawSheet(mode || 'all', vid || ''); },
-    text: shareText
+    text: shareText,
+    sharePayload: buildSharePayload,
+    shareCode: function () { return makeShareCode(); },
+    shareRead: function (text) { return readShareCode(text); },
   };
 
 })();

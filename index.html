@@ -94,6 +94,29 @@
     </div>
     <p class="set-lead">차량 · 운전 선생님 · 어르신을 한 번만 등록하면, 사용창에서는 누르기만 하면 됩니다.</p>
 
+    <section class="card hl" id="shareCard">
+      <div class="card-head">
+        <h2>📤 다른 직원에게 설정 전달하기</h2>
+      </div>
+      <p class="hint">여기 등록한 <b>차량 · 운전 선생님 · 어르신</b>을 그대로 다른 직원 휴대폰에 보냅니다. 배차 기록은 보내지 않습니다.</p>
+      <p class="hint" id="shareCounts"></p>
+
+      <div class="share-block">
+        <div class="sb-label">① 링크로 바로 보내기</div>
+        <button class="btn primary wide" id="btnShareLink" type="button">🔗 설정 링크 공유 / 복사</button>
+      </div>
+
+      <div class="share-block">
+        <div class="sb-label">② 설정 코드로 주고받기</div>
+        <div class="stack-btns">
+          <button class="btn" id="btnCopyCode" type="button">📋 설정 코드 복사</button>
+          <button class="btn" id="btnPasteShare" type="button">📥 받은 코드 붙여넣기</button>
+        </div>
+      </div>
+
+      <p class="hint">카카오톡 안에서 링크가 열리지 않으면 <b>설정 코드</b>를 복사해 보내세요. 받는 분은 <b>📥 받은 코드 붙여넣기</b>에 붙여넣으면 됩니다.</p>
+    </section>
+
     <section class="card">
       <div class="card-head">
         <h2>🚐 차량</h2>
@@ -136,13 +159,13 @@
     </section>
 
     <section class="card">
-      <h2>백업 · 복원</h2>
+      <h2>③ 설정 파일(.json) 보내기 / 불러오기</h2>
       <div class="stack-btns">
-        <button class="btn" id="btnExport" type="button">JSON 파일로 내보내기</button>
-        <button class="btn" id="btnImport" type="button">JSON 파일 불러오기</button>
+        <button class="btn" id="btnExport" type="button">설정 파일(.json) 보내기</button>
+        <button class="btn" id="btnImport" type="button">설정 파일(.json) 불러오기</button>
         <input type="file" id="importFile" accept="application/json,.json" hidden>
       </div>
-      <p class="hint">휴대폰을 바꾸거나 앱 데이터를 지우기 전에 백업하세요.</p>
+      <p class="hint">링크·코드가 어려우면 파일로 보내도 됩니다. 배차 기록까지 함께 담깁니다.</p>
     </section>
 
     <section class="card">
@@ -158,7 +181,7 @@
     <section class="card about">
       <h2>앱 정보</h2>
       <ul>
-        <li>CareShuttle 2.0 · 복지센터 송영 배차</li>
+        <li>CareShuttle 2.1 · 복지센터 송영 배차</li>
         <li>어르신 이름·차량·배차 기록은 이 휴대폰 안에만 저장됩니다. 서버로 보내지 않습니다.</li>
         <li>인터넷 없이도 사용할 수 있습니다.</li>
       </ul>
