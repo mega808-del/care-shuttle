@@ -309,20 +309,58 @@ main { padding: 10px 12px 10px; }
 .flow { display: flex; gap: 6px; }
 .col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 
+/* 한 사람: 이름(누르면 대기창으로) + 시간 단추(누르면 빠른 시간 입력) */
 .rider {
   display: flex;
-  align-items: center;
-  gap: 5px;
+  align-items: stretch;
+  gap: 4px;
   width: 100%;
   min-height: 44px;
-  padding: 3px 8px 3px 4px;
+  padding: 3px;
   border: 2px solid rgba(15, 23, 42, .10);
   border-radius: 11px;
   background: rgba(255, 255, 255, .88);
   color: #0F172A;
   text-align: left;
 }
-.rider:active { background: #fff; }
+.rname {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 2px;
+  border-radius: 8px;
+  color: #0F172A;
+  text-align: left;
+}
+.rname:active { background: #EEF3FA; }
+/* 시간 단추 — 시간이 있으면 시간, 없으면 ＋시간 (누르면 빠른 입력) */
+.tpill {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-width: 46px;
+  min-height: 44px;
+  padding: 1px 5px;
+  border: 2px solid #B9CDE8;
+  border-radius: 9px;
+  background: #F2F7FF;
+  color: var(--accent);
+  line-height: 1.02;
+  letter-spacing: -.3px;
+}
+.tpill:active { background: #E1EBF9; }
+.tpill i { font-style: normal; font-size: 9px; font-weight: 800; color: var(--muted-2); letter-spacing: 0; }
+.tpill b { font-size: 13.5px; font-weight: 900; }
+.tpill .plus { font-size: 11px; font-weight: 900; color: #475569; white-space: nowrap; letter-spacing: -.6px; }
+.tpill.empty { background: #fff; border-style: dashed; border-color: #A9BEDC; }
+.tpill.strict { border-color: #F0ADA6; background: #FFF2F1; }
+.tpill.strict i, .tpill.strict b { color: #DC2626; }
 .num {
   flex: 0 0 auto;
   width: 24px; height: 24px;
@@ -352,6 +390,8 @@ main { padding: 10px 12px 10px; }
 }
 .tmini i { font-style: normal; font-size: 9.5px; font-weight: 800; color: var(--muted-2); }
 .tmini b { font-size: 13.5px; font-weight: 900; color: var(--accent); letter-spacing: -.3px; }
+/* 🔴 시간 엄수 — 시간을 굵은 빨간 글씨로 */
+.tmini.strict i, .tmini.strict b { color: #DC2626; }
 
 @keyframes riderFlash {
   0% { background: #FFF3B0; transform: scale(1.04); }
@@ -789,6 +829,114 @@ main { padding: 10px 12px 10px; }
 }
 .tb-unit { flex: 0 0 auto; font-size: 13px; font-weight: 800; color: var(--muted); }
 
+/* 시간 빠른 입력 시트 */
+.tp-preview {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 7px;
+  min-height: 66px;
+  padding: 8px 10px;
+  border: 2px solid #DCE8F8;
+  border-radius: 14px;
+  background: #F1F6FE;
+}
+.tp-preview i { font-style: normal; font-size: 16px; font-weight: 900; color: var(--muted); }
+.tp-preview b { font-size: 34px; font-weight: 900; color: var(--accent); letter-spacing: -1px; line-height: 1; }
+.tp-preview.none { align-items: center; }
+.tp-none { font-size: 15px; font-weight: 800; color: var(--muted-2); }
+.tp-preview.strict { border-color: #F6C7C2; background: #FFF2F1; }
+.tp-preview.strict i, .tp-preview.strict b { color: #DC2626; }
+.tp-flag { font-size: 12.5px; font-weight: 900; color: #DC2626; align-self: center; }
+.tp-label { margin: 10px 2px 4px; font-size: 12.5px; font-weight: 900; color: #334155; letter-spacing: -.2px; }
+.tp-seg { display: flex; gap: 6px; }
+.tp-seg button {
+  flex: 1 1 0;
+  min-height: 46px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--muted);
+}
+.tp-seg button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+.tp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tp-cell {
+  min-height: 46px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: -.4px;
+}
+.tp-cell:active { background: #EEF3FA; }
+.tp-cell.sel { background: var(--brand); border-color: var(--brand); color: #fff; }
+.tp-fine { display: flex; align-items: stretch; gap: 6px; margin-top: 8px; }
+.tp-fine .btn { flex: 0 0 auto; min-height: 44px; padding: 0 10px; font-size: 14px; }
+.tp-fine input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  padding: 4px 10px;
+  font-size: 15.5px;
+  font-weight: 800;
+  background: #fff;
+}
+.tp-fine input:focus { outline: 3px solid rgba(11, 78, 162, .28); border-color: var(--accent); }
+.tp-clear { margin-top: 10px; min-height: 48px; font-size: 15px; }
+/* 🔴 시간 엄수 고르기 */
+.strict-pill {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 10px;
+  padding: 4px 10px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: #334155;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: -.3px;
+}
+.strict-pill:active { background: #F4F7FB; }
+.strict-pill[aria-pressed="true"] {
+  border-color: #E7A9A2;
+  background: #FFF2F1;
+  color: #DC2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, .10) inset;
+}
+/* 설정창 시간 칸 — 오전/오후 블록 */
+.tb-block { margin-top: 6px; }
+.tb-block:first-child { margin-top: 2px; }
+.tb-block .strict-pill { margin-top: 7px; min-height: 44px; font-size: 13.5px; }
+
+/* 한 화면에 다 들어오는 빠른 시간 입력 시트 */
+.modal.tp-sheet { max-height: 96vh; }
+.modal.tp-sheet .modal-head { padding: 10px 12px 8px; }
+.modal.tp-sheet .modal-head h2 { font-size: 18px; }
+.modal.tp-sheet .modal-body { padding: 9px 12px 10px; }
+.modal.tp-sheet .modal-foot {
+  flex-direction: row;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+}
+.modal.tp-sheet .modal-foot .btn { flex: 1 1 0; width: auto; min-height: 50px; }
+.modal.tp-sheet .tp-preview { min-height: 52px; padding: 6px 10px; }
+.modal.tp-sheet .tp-preview b { font-size: 30px; }
+.modal.tp-sheet .tp-label { margin: 6px 2px 3px; font-size: 11.5px; }
+.modal.tp-sheet .tp-seg button { min-height: 44px; }
+.modal.tp-sheet .tp-grid { gap: 5px; }
+.modal.tp-sheet .tp-cell { min-height: 44px; font-size: 17px; }
+.modal.tp-sheet .tp-fine { margin-top: 6px; }
+.modal.tp-sheet .tp-fine .btn,
+.modal.tp-sheet .tp-fine input { min-height: 42px; }
+.modal.tp-sheet .strict-pill { margin-top: 8px; min-height: 46px; font-size: 14px; }
+.modal.tp-sheet .tp-clear { margin-top: 8px; min-height: 46px; font-size: 14.5px; }
+
 /* 고르기 목록 */
 .pick-list { display: flex; flex-direction: column; gap: 8px; }
 .pick {
@@ -883,6 +1031,9 @@ main { padding: 10px 12px 10px; }
   .brand-title { font-size: 19px; }
   .date-text { font-size: 17.5px; }
   .nm { font-size: 18px; }
+  .tpill { min-width: 40px; padding: 1px 3px; }
+  .tpill b { font-size: 12.5px; }
+  .tpill .plus { font-size: 10px; }
   .witem { font-size: 17px; }
   .wh-hint { font-size: 11.5px; }
 }

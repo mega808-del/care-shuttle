@@ -1,10 +1,12 @@
 'use strict';
 /* =========================================================================
-   CareShuttle 2.2 — 복지센터 송영(탑승·하차) 배차
-   - 설정창에서 차량 · 운전 선생님 · 어르신(이름+시간)을 한 번만 등록
+   CareShuttle 2.3 — 복지센터 송영(탑승·하차) 배차
+   - 설정창에서 차량 · 운전 선생님 · 어르신(이름+시간, 시간은 비워도 됨)을 한 번만 등록
    - 사용창에는 설정 순서대로 모든 차량 카드가 위에서 아래로 고정 표시
    - 차량 카드를 눌러 배정 대상을 정하고, 아래 대기창 이름을 누르면 1클릭 배차
    - 케어포처럼 번호 + 이름 + 시간을 2열(왼쪽 위→아래, 오른쪽 위→아래)로 표시
+   - 카드 안 시간(＋시간)을 누르면 시·분 두 번으로 시간 입력/수정, ‘시간 지우기’로 이름만 표시
+   - 🔴 시간 엄수 어르신은 사용창과 배차표 PNG에서 시간이 굵은 빨간 글씨
    ========================================================================= */
 (function () {
 
@@ -27,7 +29,7 @@
 
   function emptyDB() {
     return {
-      version: 2,
+      version: 3,
       center: '행복복지센터',
       vehicles: [],
       drivers: [],
@@ -57,14 +59,20 @@
   }
 
   function saveDB() {
-    // 빈 배차 기록은 남기지 않는다
+    // 빈 배차 기록은 남기지 않는다 (그 날만 고친 시간·엄수 표시는 남긴다)
     Object.keys(db.days).forEach(function (k) {
       const d = db.days[k];
       if (!d) { delete db.days[k]; return; }
+      ['times', 'strict'].forEach(function (f) {
+        if (!d[f] || typeof d[f] !== 'object' || Array.isArray(d[f])) { d[f] = {}; return; }
+        /* 명단에서 지운 어르신의 흔적은 정리 */
+        Object.keys(d[f]).forEach(function (sid) { if (!seniorById(sid)) delete d[f][sid]; });
+      });
       const hasRider = d.riders && Object.keys(d.riders).some(function (v) { return (d.riders[v] || []).length > 0; });
       const hasMemo = d.memos && Object.keys(d.memos).some(function (v) { return String(d.memos[v] || '').trim() !== ''; });
       const hasDriver = d.drivers && Object.keys(d.drivers).some(function (v) { return !!d.drivers[v]; });
-      if (!hasRider && !hasMemo && !hasDriver) delete db.days[k];
+      const hasTime = Object.keys(d.times).length > 0 || Object.keys(d.strict).length > 0;
+      if (!hasRider && !hasMemo && !hasDriver && !hasTime) delete db.days[k];
     });
     try {
       localStorage.setItem(LS_DB, JSON.stringify(db));
@@ -226,29 +234,52 @@
     if (!d.riders || typeof d.riders !== 'object' || Array.isArray(d.riders)) d.riders = {};
     if (!d.drivers || typeof d.drivers !== 'object') d.drivers = {};
     if (!d.memos || typeof d.memos !== 'object') d.memos = {};
+    if (!d.times || typeof d.times !== 'object' || Array.isArray(d.times)) d.times = {};
+    if (!d.strict || typeof d.strict !== 'object' || Array.isArray(d.strict)) d.strict = {};
     return d;
   }
   function saveDay() { curDay().savedAt = Date.now(); saveDB(); }
 
-  /* 이 시간대 기준으로 보여줄 시간 (오전/오후) */
-  function timeOf(s, shift) {
+  /* 어르신에게 등록해 둔 기본 시간 (설정창) */
+  function baseTimeOf(s, shift) {
     if (!s) return '';
     return (shift || ui.shift) === 'pm' ? (s.timePm || '') : (s.timeAm || '');
   }
-  /* 정렬용: 이 시간대 시간 → 없으면 맨 뒤(같은 무리끼리는 반대 시간대 순) */
-  function sortTime(s, shift) {
-    return timeOf(s, shift) || '99:99';
+  function baseStrictOf(s, shift) {
+    if (!s) return false;
+    return !!((shift || ui.shift) === 'pm' ? s.strictPm : s.strictAm);
   }
-  function otherTime(s, shift) {
-    return ((shift || ui.shift) === 'pm' ? s.timeAm : s.timePm) || '99:99';
+  /* 그 날 · 그 시간대에만 사용창에서 고친 값 */
+  function dayRec(date, shift) {
+    return db.days[(date || ui.date) + ':' + (shift || ui.shift)] || null;
   }
-  function sortSeniors(list) {
+  function hasOwn(o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
+  function effTimeOf(s, shift) {
+    if (!s) return '';
+    const sh = shift || ui.shift;
+    const rec = dayRec(ui.date, sh);
+    if (rec && hasOwn(rec.times, s.id)) return rec.times[s.id] || '';
+    return baseTimeOf(s, sh);
+  }
+  function effStrictOf(s, shift) {
+    if (!s) return false;
+    const sh = shift || ui.shift;
+    const rec = dayRec(ui.date, sh);
+    if (rec && hasOwn(rec.strict, s.id)) return !!rec.strict[s.id];
+    return baseStrictOf(s, sh);
+  }
+  /* 정렬: 시간 있는 사람끼리 시간순, 시간 없는 사람은 맨 뒤 (같은 무리끼리는 반대 시간대 순) */
+  function sortSeniors(list, fromSettings) {
     const idx = {};
     db.seniors.forEach(function (s, i) { idx[s.id] = i; });
+    const otherShift = ui.shift === 'pm' ? 'am' : 'pm';
+    const tm = function (s, sh) {
+      return (fromSettings ? baseTimeOf(s, sh) : effTimeOf(s, sh)) || '99:99';
+    };
     return list.slice().sort(function (a, b) {
-      const ka = sortTime(a), kb = sortTime(b);
+      const ka = tm(a, ui.shift), kb = tm(b, ui.shift);
       if (ka !== kb) return ka < kb ? -1 : 1;
-      const oa = otherTime(a), ob = otherTime(b);
+      const oa = tm(a, otherShift), ob = tm(b, otherShift);
       if (oa !== ob) return oa < ob ? -1 : 1;
       return (idx[a.id] || 0) - (idx[b.id] || 0);
     });
@@ -400,10 +431,11 @@
       wl.innerHTML = '<p class="w-empty ok">모두 배차되었습니다 🙂</p>';
     } else {
       wl.innerHTML = list.map(function (s) {
-        const t = t12(timeOf(s));
+        const t = t12(effTimeOf(s));
+        const st = !!t && effStrictOf(s);
         return '<button type="button" class="witem" data-sid="' + s.id + '" aria-label="' + esc(s.name) + ' ' + (v ? esc(v.name) + '에 ' : '') + '추가">' +
           '<span class="wnm">' + esc(s.name) + '</span>' +
-          (t ? '<span class="tmini"><i>' + t.period + '</i><b>' + t.hm + '</b></span>' : '') +
+          (t ? '<span class="tmini' + (st ? ' strict' : '') + '"><i>' + t.period + '</i><b>' + t.hm + '</b></span>' : '') +
         '</button>';
       }).join('');
     }
@@ -476,7 +508,7 @@
       '</div>' +
       (riders.length
         ? '<div class="vb-list">' +
-            '<div class="vb-cap">' + shiftName + ' 시간순 · 이름을 누르면 대기창으로</div>' +
+            '<div class="vb-cap">' + shiftName + ' 시간순 · 이름 누르면 대기창 · 시간 누르면 입력</div>' +
             '<div class="flow">' + col(left, 0) + col(right, left.length) + '</div>' +
           '</div>'
         : '<div class="vb-list"><p class="vb-none">아직 추가한 어르신이 없습니다.<br><b>아래 대기창에서 이름을 누르면</b> 여기에 1번부터 차례로 들어갑니다.</p></div>') +
@@ -487,14 +519,24 @@
     '</article>';
   }
 
+  /* 카드 안 한 사람: 이름(누르면 대기창으로) + 시간 단추(누르면 빠른 시간 입력) */
   function riderHTML(s, n) {
-    const t = t12(timeOf(s));
-    return '<button type="button" class="rider' + (flashSid === s.id ? ' flash' : '') + '" data-sid="' + s.id + '"' +
-        ' aria-label="' + esc(s.name) + ' 대기창으로 되돌리기">' +
-      '<span class="num">' + n + '</span>' +
-      '<span class="nm">' + esc(s.name) + '</span>' +
-      (t ? '<span class="tmini"><i>' + t.period + '</i><b>' + t.hm + '</b></span>' : '') +
-    '</button>';
+    const t = t12(effTimeOf(s));
+    const st = !!t && effStrictOf(s);
+    const shiftName = ui.shift === 'am' ? '오전 탑승' : '오후 하차';
+    return '<div class="rider' + (flashSid === s.id ? ' flash' : '') + '" data-sid="' + s.id + '">' +
+        '<button type="button" class="rname" data-sid="' + s.id + '"' +
+          ' aria-label="' + esc(s.name) + ' 대기창으로 되돌리기">' +
+          '<span class="num">' + n + '</span>' +
+          '<span class="nm">' + esc(s.name) + '</span>' +
+        '</button>' +
+        '<button type="button" class="tpill' + (t ? '' : ' empty') + (st ? ' strict' : '') + '"' +
+          ' data-tsid="' + s.id + '"' +
+          ' aria-label="' + esc(s.name) + ' ' + shiftName + ' 시간 ' +
+            (t ? esc(t.period + ' ' + t.hm) + ' 고치기' : '입력하기') + '">' +
+          (t ? '<i>' + t.period + '</i><b>' + t.hm + '</b>' : '<span class="plus">＋시간</span>') +
+        '</button>' +
+      '</div>';
   }
 
   /* ===================== 6. 사용창 동작 ===================== */
@@ -628,6 +670,166 @@
     });
   }
 
+  /* ===================== 7-B. 시간 빠른 입력 시트 ===================== */
+  const HOUR_GRID = [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6];
+  const MIN_GRID = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+
+  function timeStateOf(s, shift) {
+    const c = t12(effTimeOf(s, shift));
+    return {
+      has: !!c,
+      period: c ? (c.period === '오전' ? 'am' : 'pm') : (shift === 'pm' ? 'pm' : 'am'),
+      h: c ? parseInt(c.hm.split(':')[0], 10) : (shift === 'pm' ? 4 : 8),
+      m: c ? parseInt(c.hm.split(':')[1], 10) : 0,
+      strict: !!effStrictOf(s, shift)
+    };
+  }
+  function state24(st) { return st.has ? to24(st.period, st.h, pad2(st.m)) : ''; }
+
+  function openTimeSheet(sid) {
+    const s = seniorById(sid);
+    if (!s) return;
+    if (!assignedIds()[sid]) { toast('먼저 이 차량에 어르신을 넣어 주세요.'); return; }
+    const shiftName = ui.shift === 'am' ? '오전 탑승' : '오후 하차';
+    const st = timeStateOf(s, ui.shift);
+
+    const body =
+      '<div class="tp-preview" id="tpPreview"></div>' +
+      '<div class="tp-label">오전 / 오후</div>' +
+      '<div class="tp-seg" id="tpPeriod">' +
+        '<button type="button" data-p="am">오전</button>' +
+        '<button type="button" data-p="pm">오후</button>' +
+      '</div>' +
+      '<div class="tp-label">시</div>' +
+      '<div class="tp-grid" id="tpHour">' + HOUR_GRID.map(function (h) {
+        return '<button type="button" class="tp-cell" data-h="' + h + '">' + h + '</button>';
+      }).join('') + '</div>' +
+      '<div class="tp-label">분</div>' +
+      '<div class="tp-grid" id="tpMin">' + MIN_GRID.map(function (m) {
+        return '<button type="button" class="tp-cell" data-m="' + m + '">' + pad2(m) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="tp-fine">' +
+        '<button type="button" class="btn" data-adj="-1" aria-label="1분 줄이기">−1분</button>' +
+        '<button type="button" class="btn" data-adj="1" aria-label="1분 늘리기">＋1분</button>' +
+        '<input type="text" id="tpDirect" inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="시간 직접 입력" placeholder="직접 입력 8:35">' +
+      '</div>' +
+      '<button type="button" class="strict-pill" id="tpStrict">🔴 시간 엄수 (빨간 글씨)</button>' +
+      '<button type="button" class="btn danger wide tp-clear" id="tpClear">🗑 시간 지우기 · 이름만 표시</button>';
+
+    openSheet({
+      title: s.name + ' · ' + shiftName + ' 시간',
+      body: body,
+      sheetClass: 'tp-sheet',
+      buttons: [
+        { label: '취소' },
+        { label: '저장', kind: 'primary', onClick: function () { applyTimeSheet(s.id, st); } }
+      ],
+      focus: false,
+      onMount: function (modal) {
+        const q = function (sel) { return modal.querySelector(sel); };
+        const refresh = function () {
+          const x = t12(state24(st));
+          const pv = q('#tpPreview');
+          pv.className = 'tp-preview' + (x ? '' : ' none') + (x && st.strict ? ' strict' : '');
+          pv.innerHTML = x
+            ? '<i>' + x.period + '</i><b>' + x.hm + '</b>' + (st.strict ? '<span class="tp-flag">🔴 엄수</span>' : '')
+            : '<span class="tp-none">시간 없음 · 이름만 표시</span>';
+          $$('#tpPeriod button', modal).forEach(function (b) {
+            b.setAttribute('aria-pressed', b.dataset.p === st.period ? 'true' : 'false');
+          });
+          $$('#tpHour .tp-cell', modal).forEach(function (b) {
+            b.classList.toggle('sel', st.has && parseInt(b.dataset.h, 10) === st.h);
+          });
+          $$('#tpMin .tp-cell', modal).forEach(function (b) {
+            b.classList.toggle('sel', st.has && parseInt(b.dataset.m, 10) === st.m);
+          });
+          q('#tpStrict').setAttribute('aria-pressed', st.strict ? 'true' : 'false');
+          const ta = q('#tpDirect');
+          if (ta && document.activeElement !== ta) ta.value = x ? x.hm : '';
+        };
+
+        refresh();
+        $$('#tpPeriod button', modal).forEach(function (b) {
+          b.addEventListener('click', function () { st.period = b.dataset.p; refresh(); });
+        });
+        $$('#tpHour .tp-cell', modal).forEach(function (b) {
+          b.addEventListener('click', function () { st.h = parseInt(b.dataset.h, 10); st.has = true; refresh(); });
+        });
+        $$('#tpMin .tp-cell', modal).forEach(function (b) {
+          b.addEventListener('click', function () { st.m = parseInt(b.dataset.m, 10); st.has = true; refresh(); });
+        });
+        $$('[data-adj]', modal).forEach(function (b) {
+          b.addEventListener('click', function () {
+            if (!st.has) return;
+            st.m = (st.m + parseInt(b.dataset.adj, 10) + 60) % 60;
+            refresh();
+          });
+        });
+        q('#tpStrict').addEventListener('click', function () { st.strict = !st.strict; refresh(); });
+        q('#tpClear').addEventListener('click', function () { clearTimeFor(s.id); closeSheet(modal); });
+
+        /* 직접 입력: 8:35 / 835 / 8  모두 */
+        const direct = q('#tpDirect');
+        const readDirect = function () {
+          const v = String(direct.value || '').trim().replace(/\s+/g, '');
+          if (!v) return;
+          let mt = /^(\d{1,2})[:.](\d{1,2})$/.exec(v);
+          let hh, mm;
+          if (mt) { hh = parseInt(mt[1], 10); mm = parseInt(mt[2], 10); }
+          else {
+            mt = /^(\d{1,2})(\d{2})$/.exec(v);
+            if (mt) { hh = parseInt(mt[1], 10); mm = parseInt(mt[2], 10); }
+            else {
+              mt = /^(\d{1,2})$/.exec(v);
+              if (!mt) { toast('시간을 다시 확인해 주세요. 예: 8:35'); return; }
+              hh = parseInt(mt[1], 10); mm = 0;
+            }
+          }
+          if (hh > 23 || mm > 59) { toast('시간을 다시 확인해 주세요. 예: 8:35'); return; }
+          let period = st.period;
+          if (hh === 0) { hh = 12; period = 'am'; }
+          else if (hh > 12) { hh -= 12; period = 'pm'; }
+          st.period = period; st.h = hh; st.m = mm; st.has = true;
+          refresh();
+        };
+        direct.addEventListener('change', readDirect);
+        direct.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') { e.preventDefault(); readDirect(); direct.blur(); }
+        });
+      }
+    });
+  }
+
+  /* 시간 지우기 — 그 날·그 시간대만 이름만 표시 */
+  function clearTimeFor(sid) {
+    const s = seniorById(sid);
+    if (!s) return;
+    curDay().times[sid] = '';
+    saveDay();
+    renderUse();
+    toast(s.name + ' · 시간을 지웠습니다 (이름만 표시)', { duration: 2400 });
+  }
+
+  /* 저장 — 기본값과 같으면 덮어쓰기를 남기지 않고, 다르면 그 날만 적용 */
+  function applyTimeSheet(sid, st) {
+    const s = seniorById(sid);
+    if (!s) return;
+    const rec = curDay();
+    const base = baseTimeOf(s, ui.shift);
+    const t24 = state24(st);
+    if (!t24) {
+      if (base) rec.times[sid] = ''; else delete rec.times[sid];
+    } else if (t24 === base) delete rec.times[sid];
+    else rec.times[sid] = t24;
+    if (st.strict === baseStrictOf(s, ui.shift)) delete rec.strict[sid];
+    else rec.strict[sid] = st.strict;
+    saveDay();
+    renderUse();
+    const x = t12(t24);
+    if (!x) toast(s.name + ' · 시간 없음 (이름만 표시)');
+    else toast(s.name + ' · ' + x.period + ' ' + x.hm + (st.strict ? ' 🔴 엄수' : '') + ' 저장');
+  }
+
   /* ===================== 8. 어제 배정 복사 ===================== */
   function findPrevRecord(shift) {
     let d = parseDate(ui.date);
@@ -753,10 +955,10 @@
     if (!db.seniors.length) {
       sl.innerHTML = '<li class="mg-empty">등록된 어르신이 없습니다.</li>';
     } else {
-      sl.innerHTML = sortSeniors(db.seniors).map(function (s) {
+      sl.innerHTML = sortSeniors(db.seniors, true).map(function (s) {
         const t = [];
-        if (s.timeAm) t.push(fmt12(s.timeAm));
-        if (s.timePm) t.push(fmt12(s.timePm));
+        if (s.timeAm) t.push((s.strictAm ? '🔴 ' : '') + fmt12(s.timeAm));
+        if (s.timePm) t.push((s.strictPm ? '🔴 ' : '') + fmt12(s.timePm));
         return '<li class="mg-row" data-sid="' + s.id + '">' +
           '<div class="mg-main">' +
             '<div class="mg-name">' + esc(s.name) + '</div>' +
@@ -901,25 +1103,31 @@
   }
 
   function openSeniorForm(senior) {
-    const s = senior || { name: '', timeAm: '', timePm: '' };
+    const s = senior || { name: '', timeAm: '', timePm: '', strictAm: false, strictPm: false };
     const am = h12Of(s.timeAm);
     const pm = h12Of(s.timePm);
     const body =
       '<div class="field"><label for="fSName">이름</label>' +
         '<input type="text" id="fSName" value="' + esc(s.name) + '" placeholder="예: 홍길동" autocomplete="off"></div>' +
       '<div class="field timebox">' +
-        '<div class="tb-row">' +
-          '<span class="tb-tag am">오전</span><span class="tb-what">탑승</span>' +
-          '<select id="fAmH" aria-label="오전 탑승 시">' + hourOpts(am.h) + '</select><span class="tb-unit">시</span>' +
-          '<select id="fAmM" aria-label="오전 탑승 분">' + minOpts(am.m) + '</select><span class="tb-unit">분</span>' +
+        '<div class="tb-block">' +
+          '<div class="tb-row">' +
+            '<span class="tb-tag am">오전</span><span class="tb-what">탑승</span>' +
+            '<select id="fAmH" aria-label="오전 탑승 시">' + hourOpts(am.h) + '</select><span class="tb-unit">시</span>' +
+            '<select id="fAmM" aria-label="오전 탑승 분">' + minOpts(am.m) + '</select><span class="tb-unit">분</span>' +
+          '</div>' +
+          '<button type="button" class="strict-pill" id="fAmStrict" aria-pressed="' + (s.strictAm ? 'true' : 'false') + '">🔴 시간 엄수 (빨간 글씨)</button>' +
         '</div>' +
-        '<div class="tb-row">' +
-          '<span class="tb-tag pm">오후</span><span class="tb-what">하차</span>' +
-          '<select id="fPmH" aria-label="오후 하차 시">' + hourOpts(pm.h) + '</select><span class="tb-unit">시</span>' +
-          '<select id="fPmM" aria-label="오후 하차 분">' + minOpts(pm.m) + '</select><span class="tb-unit">분</span>' +
+        '<div class="tb-block">' +
+          '<div class="tb-row">' +
+            '<span class="tb-tag pm">오후</span><span class="tb-what">하차</span>' +
+            '<select id="fPmH" aria-label="오후 하차 시">' + hourOpts(pm.h) + '</select><span class="tb-unit">시</span>' +
+            '<select id="fPmM" aria-label="오후 하차 분">' + minOpts(pm.m) + '</select><span class="tb-unit">분</span>' +
+          '</div>' +
+          '<button type="button" class="strict-pill" id="fPmStrict" aria-pressed="' + (s.strictPm ? 'true' : 'false') + '">🔴 시간 엄수 (빨간 글씨)</button>' +
         '</div>' +
       '</div>' +
-      '<p class="hint">12시간제입니다. 시를 ‘–’로 두면 그 시간대는 비워 둡니다. 입력한 시간순으로 사용창이 자동 정렬됩니다.</p>';
+      '<p class="hint">시간은 <b>비워도 됩니다</b> — 시를 ‘–’로 두면 그 시간대는 <b>이름만</b> 표시됩니다. 입력한 시간순으로 사용창이 자동 정렬됩니다. <b>🔴 시간 엄수</b>를 켜면 사용창과 배차표 이미지에서 시간이 빨간 글씨로 강조됩니다.</p>';
 
     openSheet({
       title: senior ? '어르신 수정' : '어르신 추가',
@@ -932,7 +1140,9 @@
           const data = {
             name: name,
             timeAm: readTimeField(modal, 'am'),
-            timePm: readTimeField(modal, 'pm')
+            timePm: readTimeField(modal, 'pm'),
+            strictAm: modal.querySelector('#fAmStrict').getAttribute('aria-pressed') === 'true',
+            strictPm: modal.querySelector('#fPmStrict').getAttribute('aria-pressed') === 'true'
           };
           if (senior) Object.assign(senior, data);
           else db.seniors.push(Object.assign({ id: uid('sen') }, data));
@@ -940,7 +1150,14 @@
           renderSettings();
           toast(name + ' 저장 완료');
         } }
-      ]
+      ],
+      onMount: function (modal) {
+        $$('.strict-pill', modal).forEach(function (b) {
+          b.addEventListener('click', function () {
+            b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+          });
+        });
+      }
     });
   }
 
@@ -996,23 +1213,26 @@
       { id: 'smp_d2', name: '박정호' },
       { id: 'smp_d3', name: '이만복' }
     ];
-    /* [이름, 오전, 오후, 차량] — 전부 가상의 이름 */
+    /* [이름, 오전, 오후, 차량, 오전 엄수, 오후 엄수] — 전부 가상의 이름 */
     const rows = [
-      ['홍길동', '08:20', '16:30', 'smp_v1'],
-      ['김영희', '08:35', '16:40', 'smp_v1'],
-      ['이철수', '08:50', '16:50', 'smp_v1'],
-      ['박순이', '09:05', '17:00', 'smp_v1'],
-      ['최민수', '08:25', '16:25', 'smp_v2'],
-      ['정옥순', '08:40', '16:45', 'smp_v2'],
-      ['한상철', '08:55', '17:05', 'smp_v2'],
-      ['강미숙', '08:30', '16:35', 'smp_v3'],
-      ['윤봉길', '08:45', '16:55', 'smp_v3'],
-      ['조은자', '09:10', '17:10', ''],
-      ['임동수', '09:20', '17:20', ''],
-      ['서말순', '09:30', '17:30', '']
+      ['홍길동', '08:20', '16:30', 'smp_v1', 1, 0],
+      ['김영희', '08:35', '16:40', 'smp_v1', 1, 0],
+      ['이철수', '08:50', '16:50', 'smp_v1', 0, 0],
+      ['박순이', '', '17:00', 'smp_v1', 0, 1],
+      ['최민수', '08:25', '16:25', 'smp_v2', 0, 0],
+      ['정옥순', '08:40', '', 'smp_v2', 0, 0],
+      ['한상철', '08:55', '17:05', 'smp_v2', 0, 0],
+      ['강미숙', '08:30', '16:35', 'smp_v3', 0, 1],
+      ['윤봉길', '08:45', '16:55', 'smp_v3', 0, 0],
+      ['조은자', '09:10', '17:10', '', 0, 0],
+      ['임동수', '09:20', '17:20', '', 0, 0],
+      ['서말순', '', '', '', 0, 0]
     ];
     const seniors = rows.map(function (r, i) {
-      return { id: 'smp_s' + (i + 1), name: r[0], timeAm: r[1], timePm: r[2] };
+      return {
+        id: 'smp_s' + (i + 1), name: r[0], timeAm: r[1], timePm: r[2],
+        strictAm: !!r[4], strictPm: !!r[5]
+      };
     });
     const riders = { smp_v1: [], smp_v2: [], smp_v3: [] };
     rows.forEach(function (r, i) { if (r[3]) riders[r[3]].push('smp_s' + (i + 1)); });
@@ -1106,7 +1326,7 @@
     const back = document.createElement('div');
     back.className = 'modal-back';
     back.innerHTML =
-      '<div class="modal" role="dialog" aria-modal="true" aria-label="' + esc(opts.title || '') + '">' +
+      '<div class="modal' + (opts.sheetClass ? ' ' + opts.sheetClass : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(opts.title || '') + '">' +
         '<div class="modal-head"><h2>' + esc(opts.title || '') + '</h2>' +
           '<button class="modal-close" type="button" aria-label="닫기">✕</button></div>' +
         '<div class="modal-body">' + (opts.body || '') + '</div>' +
@@ -1236,7 +1456,7 @@
     const list = mode === 'one' ? db.vehicles.filter(function (v) { return v.id === vid; }) : db.vehicles;
     return list.map(function (v) {
       const riders = ridersOf(v.id).map(function (s) {
-        return { name: s.name, time: timeOf(s) };
+        return { name: s.name, time: effTimeOf(s), strict: effStrictOf(s) };
       });
       const d = driverOf(v.id);
       return {
@@ -1450,13 +1670,14 @@
         if (r.time) {
           const t = t12(r.time);
           if (t) {
+            const tcol = r.strict ? '#DC2626' : '#0B4EA2';
             ctx.textAlign = 'right';
             ctx.font = fnt(900, 15);
-            ctx.fillStyle = '#0B4EA2';
+            ctx.fillStyle = tcol;
             const tw = ctx.measureText(t.hm).width;
             ctx.fillText(t.hm, cx + colW - 2, ry + 1);
             ctx.font = fnt(800, 11);
-            ctx.fillStyle = '#64748B';
+            ctx.fillStyle = tcol;
             ctx.fillText(t.period, cx + colW - 2 - tw - 3, ry + 2);
             ctx.textAlign = 'left';
           }
@@ -1521,7 +1742,7 @@
       lines.push('');
       lines.push((v.name + (v.plate ? ' ' + v.plate : '') + (d ? ' · ' + d.name : '')) + ' · ' + rs.length + '명');
       rs.forEach(function (s, i) {
-        const t = timeOf(s);
+        const t = effTimeOf(s);
         lines.push(' ' + (i + 1) + '. ' + s.name + (t ? ' ' + fmt12(t) : ''));
       });
       const memo = String(day.memos[v.id] || '').trim();
@@ -1654,11 +1875,13 @@
   /* 보내는 내용: 설정만 (차량 · 운전 선생님 · 어르신 · 센터 이름). 배차 기록은 넣지 않는다. */
   function buildSharePayload() {
     return {
-      v: 2,
+      v: 3,
       centerName: String(db.center || '').slice(0, 30),
       vehicles: db.vehicles.map(function (v) { return [v.name, v.plate || '', v.color || '']; }),
       drivers: db.drivers.map(function (d) { return d.name; }),
-      seniors: db.seniors.map(function (s) { return [s.name, s.timeAm || '', s.timePm || '']; })
+      seniors: db.seniors.map(function (s) {
+        return [s.name, s.timeAm || '', s.timePm || '', s.strictAm ? 1 : 0, s.strictPm ? 1 : 0];
+      })
     };
   }
 
@@ -1771,7 +1994,9 @@
       out.seniors.push({
         name: name,
         timeAm: normTime(arr ? x[1] : (x && (x.timeAm || x.am))),
-        timePm: normTime(arr ? x[2] : (x && (x.timePm || x.pm)))
+        timePm: normTime(arr ? x[2] : (x && (x.timePm || x.pm))),
+        strictAm: !!(arr ? x[3] : (x && x.strictAm)),
+        strictPm: !!(arr ? x[4] : (x && x.strictPm))
       });
     });
     if (!out.vehicles.length && !out.drivers.length && !out.seniors.length) return null;
@@ -1806,7 +2031,10 @@
     });
     nx.drivers = p.drivers.map(function (d) { return { id: uid('drv'), name: d.name }; });
     nx.seniors = p.seniors.map(function (s) {
-      return { id: uid('sen'), name: s.name, timeAm: s.timeAm || '', timePm: s.timePm || '' };
+      return {
+        id: uid('sen'), name: s.name, timeAm: s.timeAm || '', timePm: s.timePm || '',
+        strictAm: !!s.strictAm, strictPm: !!s.strictPm
+      };
     });
     /* 지난 배차 기록은 지우지 않고 그대로 둔다 (이름표만 새로 받은 명단으로 교체) */
     nx.days = db.days || {};
@@ -2112,7 +2340,9 @@
         id: s && s.id ? String(s.id) : uid('sen'),
         name: String((s && s.name) || '').slice(0, 24),
         timeAm: normTime(s && s.timeAm),
-        timePm: normTime(s && s.timePm)
+        timePm: normTime(s && s.timePm),
+        strictAm: !!(s && s.strictAm),
+        strictPm: !!(s && s.strictPm)
       };
     }).filter(function (s) { return s.name; });
 
@@ -2121,7 +2351,7 @@
       Object.keys(raw.days).forEach(function (k) {
         const d = raw.days[k];
         if (!d || typeof d !== 'object') return;
-        const rec = { riders: {}, drivers: {}, memos: {}, savedAt: Number(d.savedAt) || 0 };
+        const rec = { riders: {}, drivers: {}, memos: {}, times: {}, strict: {}, savedAt: Number(d.savedAt) || 0 };
         if (d.riders && typeof d.riders === 'object' && !Array.isArray(d.riders)) {
           Object.keys(d.riders).forEach(function (vid) {
             const arr = d.riders[vid];
@@ -2138,6 +2368,19 @@
         if (d.memos && typeof d.memos === 'object') {
           Object.keys(d.memos).forEach(function (vid) {
             if (String(d.memos[vid] || '').trim()) rec.memos[vid] = String(d.memos[vid]);
+          });
+        }
+        /* 그 날만 고친 시간 · 엄수 표시 */
+        if (d.times && typeof d.times === 'object' && !Array.isArray(d.times)) {
+          Object.keys(d.times).forEach(function (sid) {
+            if (!out.seniors.some(function (s) { return s.id === sid; })) return;
+            rec.times[sid] = normTime(d.times[sid]);
+          });
+        }
+        if (d.strict && typeof d.strict === 'object' && !Array.isArray(d.strict)) {
+          Object.keys(d.strict).forEach(function (sid) {
+            if (!out.seniors.some(function (s) { return s.id === sid; })) return;
+            rec.strict[sid] = !!d.strict[sid];
           });
         }
         out.days[k] = rec;
@@ -2209,8 +2452,10 @@
       }
       const drvBtn = e.target.closest('[data-vdrv]');
       if (drvBtn) { openDriverSheet(drvBtn.dataset.vdrv); return; }
-      const row = e.target.closest('.rider[data-sid]');
-      if (row) { unassign(row.dataset.sid); return; }
+      const timeBtn = e.target.closest('[data-tsid]');
+      if (timeBtn) { e.stopPropagation(); openTimeSheet(timeBtn.dataset.tsid); return; }
+      const nameBtn = e.target.closest('.rname[data-sid]');
+      if (nameBtn) { unassign(nameBtn.dataset.sid); return; }
       if (e.target.closest('.vb-memo')) return;
       const card = e.target.closest('.vboard[data-vid]');
       if (card) setVehicle(card.dataset.vid);
@@ -2394,6 +2639,10 @@
     sharePayload: buildSharePayload,
     shareCode: function () { return makeShareCode(); },
     shareRead: function (text) { return readShareCode(text); },
+    timeOf: effTimeOf,
+    strictOf: effStrictOf,
+    openTime: openTimeSheet,
+    dayRec: function () { return curDay(); }
   };
 
 })();

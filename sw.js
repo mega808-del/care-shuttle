@@ -1,5 +1,5 @@
 /* CareShuttle 서비스워커 — 오프라인 사용 + 빠른 로딩 */
-const CACHE = 'careshuttle-v2.2.0';
+const CACHE = 'careshuttle-v2.3.0';
 const ASSETS = [
   './',
   './index.html',
