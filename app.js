@@ -377,7 +377,7 @@
     $('#btnDockToggle').setAttribute('aria-expanded', (waitOpen && hasVehicles) ? 'true' : 'false');
     $('#dockChev').textContent = (waitOpen && hasVehicles) ? '▾' : '▲';
     if (dockFlashTimer) { clearTimeout(dockFlashTimer); dockFlashTimer = null; }
-    $('#dockTarget').textContent = v ? '→ ' + v.name + '에 추가' : '';
+    $('#dockTarget').textContent = !v ? '' : (n ? '→ ' + v.name + '에 추가' : '모두 배정됨');
 
     /* 배정 대상 차량 빠른 선택 */
     const tr = $('#targetRow');
@@ -432,7 +432,7 @@
       const x = $('#dockTarget');
       if (!x) return;
       const v = activeVehicle();
-      x.textContent = v ? '→ ' + v.name + '에 추가' : '';
+      x.textContent = !v ? '' : (waitingSeniors().length ? '→ ' + v.name + '에 추가' : '모두 배정됨');
     }, 1900);
   }
 
