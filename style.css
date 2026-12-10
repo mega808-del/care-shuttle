@@ -72,7 +72,8 @@ p { margin: 0; }
 main { padding: 10px 12px 10px; }
 .screen { display: none; }
 .screen.active { display: block; }
-#main.with-sharebar { padding-bottom: 92px; }
+#main.with-dock { padding-bottom: 96px; }
+.dock[hidden] { display: none; }
 
 /* ---------------- 날짜 ---------------- */
 .datebar { display: flex; align-items: stretch; gap: 7px; }
@@ -193,54 +194,27 @@ main { padding: 10px 12px 10px; }
 }
 .yesterday:active { background: #E8EFFA; }
 
-/* ---------------- 차량 · 운전 고르기 ---------------- */
-.pickbar {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  gap: 7px;
-  margin-top: 8px;
-}
-.pickbtn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  min-height: 54px;
-  padding: 5px 10px;
-  border: 2px solid var(--line);
-  border-radius: 12px;
-  background: #fff;
-  text-align: left;
-  transition: background .15s;
-}
-.pickbtn:active { filter: brightness(.96); }
-.pickbtn.vc { transition: background .18s, color .18s; }
-.pb-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
-.pb-label { font-size: 11px; font-weight: 800; color: var(--muted-2); letter-spacing: .3px; }
-.pickbtn.vc .pb-label { color: inherit; opacity: .72; }
-.pb-value {
-  font-size: 19px; font-weight: 900; letter-spacing: -.4px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.pb-value.muted { color: #94A3B8; }
-.pb-chev { font-size: 13px; opacity: .55; flex: 0 0 auto; }
-
 /* ---------------- 사용창 본문 ---------------- */
-.use-main { margin-top: 10px; }
-.use-left { min-width: 0; }
+.board { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
 
-/* 차량 판 */
+/* 차량 카드 — 설정 순서대로 위에서 아래로 모두 표시 */
 .vboard {
   border: 3px solid #CBD5E1;
   border-radius: 18px;
   overflow: hidden;
   box-shadow: 0 2px 0 rgba(15, 23, 42, .05);
+  scroll-margin-top: 8px;
 }
-.vb-head { padding: 9px 12px 8px; color: var(--vc-fg, #0F172A); }
+.vboard.active {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 4px rgba(18, 59, 109, .85), 0 10px 24px rgba(15, 23, 42, .18);
+}
+.vb-head { padding: 9px 12px 9px; color: var(--vc-fg, #0F172A); }
 .vb-line1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .vb-name {
   font-size: 24px; font-weight: 900; letter-spacing: -.6px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  min-width: 0;
 }
 .vb-plate {
   flex: 0 0 auto;
@@ -249,26 +223,76 @@ main { padding: 10px 12px 10px; }
   border-radius: 7px;
   padding: 2px 7px;
   white-space: nowrap;
-  max-width: 46%;
+  max-width: 42%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.vb-line2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 3px; }
-.vb-driver { font-size: 15px; font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vb-driver i { font-style: normal; opacity: .62; font-weight: 700; }
 .vb-count {
   flex: 0 0 auto;
-  font-size: 13px; font-weight: 900; color: #0F172A;
+  margin-left: auto;
+  font-size: 13.5px; font-weight: 900; color: #0F172A;
   background: rgba(255, 255, 255, .95);
   border-radius: 999px;
-  padding: 2px 10px;
+  padding: 3px 11px;
+}
+.vb-line2 { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
+.vb-driver-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  max-width: 62%;
+  padding: 0 10px 0 11px;
+  border: 2px solid rgba(15, 23, 42, .18);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .94);
+  color: #0F172A;
+  text-align: left;
+}
+.vb-driver-btn:active { background: #fff; transform: translateY(1px); }
+.vdb-label { flex: 0 0 auto; font-size: 11px; font-weight: 900; color: #64748B; letter-spacing: .2px; }
+.vdb-name {
+  min-width: 0; font-size: 17px; font-weight: 900; letter-spacing: -.3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vdb-name.muted { color: #94A3B8; }
+.vdb-chev { flex: 0 0 auto; font-size: 11px; opacity: .6; }
+.vb-target {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 40px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 2px dashed rgba(15, 23, 42, .38);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: -.2px;
+  white-space: nowrap;
+  color: inherit;
+}
+.vb-target.on {
+  border-style: solid;
+  border-color: #123B6D;
+  background: #123B6D;
+  color: #fff;
+}
+.vb-active-tip {
+  margin-top: 7px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -.2px;
+  color: var(--vc-fg, #0F172A);
+  opacity: .85;
 }
 
 .vb-list { padding: 7px 7px 5px; }
 .vb-cap {
   font-size: 11.5px; font-weight: 700; letter-spacing: -.2px;
   color: var(--vc-fg, #0F172A);
-  opacity: .7;
+  opacity: .72;
   padding: 0 3px 5px;
 }
 .vb-none {
@@ -379,28 +403,70 @@ main { padding: 10px 12px 10px; }
 .be-btns { display: flex; gap: 8px; margin-top: 14px; }
 .be-btns .btn { flex: 1 1 0; }
 
-/* ---------------- 대기창 ---------------- */
-.waiting {
-  margin-top: 12px;
-  background: #fff;
-  border: 2px solid var(--line);
-  border-radius: 16px;
-  padding: 10px;
+/* ---------------- 대기창 (화면 아래 고정 도크) ---------------- */
+.dock {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(237, 241, 247, 0), #EDF1F7 34%);
 }
-.waiting-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-.wh-title { font-size: 17px; font-weight: 900; letter-spacing: -.3px; }
-.wh-badge {
+.dock > * { pointer-events: auto; }
+.dock-panel {
+  display: none;
+  background: #fff;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -10px 30px rgba(15, 23, 42, .22);
+  padding: 11px 12px 6px;
+  max-height: 48vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.dock[data-open="true"] .dock-panel { display: block; animation: dockUp .16s ease-out; }
+@keyframes dockUp { from { transform: translateY(18px); opacity: .6; } to { transform: none; opacity: 1; } }
+.dock-head { display: flex; align-items: center; gap: 8px; }
+.dh-title { font-size: 16.5px; font-weight: 900; letter-spacing: -.3px; }
+.dh-badge {
   font-size: 13px; font-weight: 900; color: #1E293B;
   background: #E2E8F0; border-radius: 999px; padding: 2px 9px;
 }
-.wh-hint { margin-left: auto; font-size: 12.5px; font-weight: 700; color: var(--muted); text-align: right; letter-spacing: -.2px; }
-.wgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dh-close {
+  margin-left: auto;
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 0 11px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--muted);
+}
+.target-row { display: flex; align-items: center; gap: 7px; margin-top: 9px; }
+.target-row[hidden] { display: none; }
+.tr-label { flex: 0 0 auto; font-size: 12px; font-weight: 900; color: #475569; letter-spacing: -.2px; }
+.target-chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 1px 3px; min-width: 0; }
+.tchip {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 2px solid;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: -.3px;
+  white-space: nowrap;
+}
+.tchip.on { box-shadow: 0 0 0 2px #123B6D inset; }
+.wgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 9px; }
 .witem {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 5px;
-  min-height: 48px;
+  min-height: 50px;
   padding: 5px 10px;
   border: 2px solid var(--line);
   border-radius: 11px;
@@ -413,6 +479,75 @@ main { padding: 10px 12px 10px; }
 }
 .witem:active { background: #E1EBF9; border-color: #9CB6D8; }
 .wnm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-foot {
+  margin-top: 8px;
+  padding-bottom: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted-2);
+  text-align: center;
+  letter-spacing: -.2px;
+}
+.dock-foot:empty { display: none; }
+.dock-bar {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  max-width: 1040px;
+  width: 100%;
+  margin: 0 auto;
+}
+.dock-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 60px;
+  padding: 6px 13px;
+  border-radius: 16px;
+  border: 2px solid #9CB6D8;
+  background: #fff;
+  box-shadow: 0 5px 16px rgba(15, 23, 42, .14);
+  text-align: left;
+}
+.dock[data-open="true"] .dock-toggle { border-color: var(--brand); }
+.dock-toggle:active { background: #F1F6FE; }
+.dt-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dt-icon { font-size: 19px; line-height: 1; }
+.dt-label { font-size: 14.5px; font-weight: 900; color: #334155; letter-spacing: -.2px; }
+.dt-main b { font-size: 22px; font-weight: 900; color: #B45309; letter-spacing: -.6px; }
+.dt-sub {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--brand);
+  letter-spacing: -.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dt-chev { flex: 0 0 auto; font-size: 13px; font-weight: 900; color: var(--brand); opacity: .8; }
+.dock-share {
+  flex: 0 0 auto;
+  width: 68px;
+  min-height: 60px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #1F6FEB, #0B4EA2);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: -.2px;
+  box-shadow: 0 5px 16px rgba(11, 78, 162, .28);
+}
+.dock-share:active { transform: translateY(1px); }
+.ds-ico { font-size: 19px; line-height: 1.15; }
 .w-empty {
   grid-column: 1 / -1;
   padding: 14px 6px;
@@ -551,28 +686,6 @@ main { padding: 10px 12px 10px; }
 .about ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; font-weight: 600; line-height: 1.6; }
 
 .set-foot { margin: 14px 0 6px; }
-
-/* ---------------- 공유 바 ---------------- */
-.sharebar {
-  position: fixed;
-  left: 0; right: 0; bottom: 0;
-  padding: 9px 12px calc(9px + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(237, 241, 247, .78), #EDF1F7 42%);
-  z-index: 40;
-}
-.sharebar[hidden] { display: none; }
-.share-btn {
-  width: 100%;
-  min-height: 58px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, #1F6FEB, #0B4EA2);
-  color: #fff;
-  font-size: 20px;
-  font-weight: 900;
-  letter-spacing: -.3px;
-  box-shadow: 0 6px 18px rgba(11, 78, 162, .32);
-}
-.share-btn:active { transform: translateY(1px); }
 
 /* ---------------- 모달 ---------------- */
 .modal-back {
@@ -777,16 +890,56 @@ main { padding: 10px 12px 10px; }
 /* ---------------- 큰 화면 ---------------- */
 @media (min-width: 760px) {
   main { max-width: 1040px; margin: 0 auto; padding: 14px 18px; }
-  .use-main { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; align-items: start; }
-  .use-left { display: flex; flex-direction: column; }
-  .use-top { margin-bottom: 10px; }
-  .waiting { margin-top: 0; }
+  /* 위 컨트롤을 두 줄로 모아 차량 카드 자리를 넓힌다 */
+  .use-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 190px 250px;
+    gap: 8px;
+    align-items: stretch;
+  }
+  .datebar { grid-column: 1; }
+  .daybar { grid-column: 2; margin-top: 0; }
+  .shiftbar { grid-column: 3; margin-top: 0; }
+  .counterbar { grid-column: 1 / -1; margin-top: 0; }
+  .board { max-width: 760px; margin: 12px auto 0; gap: 14px; }
   .vb-name { font-size: 26px; }
   .nm { font-size: 20px; }
   .rider { min-height: 48px; }
-  .sharebar .share-btn { max-width: 1004px; margin: 0 auto; display: block; }
+  .dock-panel { max-width: 760px; width: 100%; margin: 0 auto; border-radius: 20px 20px 0 0; }
   .modal { border-radius: 18px; margin-bottom: 4vh; }
   .modal-back { align-items: center; }
   .card { padding: 16px; }
   #screen-set { max-width: 780px; margin: 0 auto; }
 }
+
+/* 설정창 버전 · 차량 순서 버튼 */
+.ver {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff;
+  background: var(--brand-2);
+  border-radius: 999px;
+  padding: 2px 9px;
+  vertical-align: middle;
+  letter-spacing: 0;
+}
+/* 설정창 차량 순서 버튼 */
+.veh-move {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.veh-move button {
+  width: 32px;
+  height: 25px;
+  border: 2px solid var(--line);
+  border-radius: 7px;
+  background: #fff;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+}
+.veh-move button:active { background: #E8EFFA; }
+.veh-move button[disabled] { opacity: .3; }

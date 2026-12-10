@@ -1,8 +1,9 @@
 'use strict';
 /* =========================================================================
-   CareShuttle 2.0 — 복지센터 송영(탑승·하차) 배차
+   CareShuttle 2.2 — 복지센터 송영(탑승·하차) 배차
    - 설정창에서 차량 · 운전 선생님 · 어르신(이름+시간)을 한 번만 등록
-   - 사용창에서는 [차량] [운전] 고르고, 대기창 이름을 누르면 1클릭 배차
+   - 사용창에는 설정 순서대로 모든 차량 카드가 위에서 아래로 고정 표시
+   - 차량 카드를 눌러 배정 대상을 정하고, 아래 대기창 이름을 누르면 1클릭 배차
    - 케어포처럼 번호 + 이름 + 시간을 2열(왼쪽 위→아래, 오른쪽 위→아래)로 표시
    ========================================================================= */
 (function () {
@@ -306,8 +307,6 @@
     const use = ui.screen !== 'settings';
     $('#screen-use').classList.toggle('active', use);
     $('#screen-set').classList.toggle('active', !use);
-    $('#sharebar').hidden = !use;
-    $('#main').classList.toggle('with-sharebar', use);
     $('#hdrTitle').textContent = use ? (db.center || '우리 복지센터') : '설정';
     const btn = $('#btnScreen');
     btn.textContent = use ? '⚙ 설정' : '← 사용창';
@@ -317,6 +316,9 @@
 
   /* ===================== 5. 사용창 ===================== */
   let flashSid = '';
+
+  let waitOpen = false;
+  let dockFlashTimer = null;
 
   function renderUse() {
     const today = todayStr();
@@ -335,29 +337,8 @@
       '<span class="sep">·</span>' +
       '<span class="cn wait">대기 <b>' + wait + '</b>명</span>';
 
-    /* 차량 · 운전 버튼 */
+    /* 차량 카드 — 설정에 등록한 순서 그대로 전부 */
     const v = activeVehicle();
-    const vBtn = $('#btnVehicle');
-    const vLabel = $('#vehicleLabel');
-    if (v) {
-      vBtn.style.background = v.color;
-      vBtn.style.color = contrastText(v.color);
-      vBtn.style.borderColor = shade(v.color, -0.28);
-      vLabel.textContent = v.name;
-      $('#btnDriver').style.background = '';
-      $('#btnDriver').style.color = '';
-      $('#btnDriver').style.borderColor = '';
-    } else {
-      vBtn.style.background = '';
-      vBtn.style.color = '';
-      vBtn.style.borderColor = '';
-      vLabel.textContent = '선택';
-    }
-    const drv = v ? driverOf(v.id) : null;
-    $('#driverLabel').textContent = drv ? drv.name : (v ? '선택' : '차량 먼저');
-    $('#driverLabel').classList.toggle('muted', !drv);
-
-    /* 차량 판 */
     const board = $('#board');
     if (!db.vehicles.length) {
       board.innerHTML =
@@ -371,12 +352,47 @@
           '</div>' +
         '</div>';
     } else {
-      board.innerHTML = boardHTML(v);
+      board.innerHTML = db.vehicles.map(function (x) {
+        return boardHTML(x, !!v && x.id === v.id);
+      }).join('');
     }
 
-    /* 대기창 */
+    /* 대기창 (아래 고정 도크) */
+    renderWaiting(v);
+    flashSid = '';
+  }
+
+  function renderWaiting(v) {
     const list = waitingSeniors();
-    $('#waitCount').textContent = list.length + '명';
+    const n = list.length;
+    $('#waitCount').textContent = n + '명';
+    $('#waitCountBar').textContent = n + '명';
+
+    const dock = $('#dock');
+    const hasVehicles = db.vehicles.length > 0;
+    if (!hasVehicles) waitOpen = false;
+    dock.hidden = !hasVehicles;
+    $('#main').classList.toggle('with-dock', hasVehicles);
+    dock.dataset.open = (waitOpen && hasVehicles) ? 'true' : 'false';
+    $('#btnDockToggle').setAttribute('aria-expanded', (waitOpen && hasVehicles) ? 'true' : 'false');
+    $('#dockChev').textContent = (waitOpen && hasVehicles) ? '▾' : '▲';
+    if (dockFlashTimer) { clearTimeout(dockFlashTimer); dockFlashTimer = null; }
+    $('#dockTarget').textContent = v ? '→ ' + v.name + '에 추가' : '';
+
+    /* 배정 대상 차량 빠른 선택 */
+    const tr = $('#targetRow');
+    if (!hasVehicles || db.vehicles.length < 2) {
+      tr.hidden = true;
+    } else {
+      tr.hidden = false;
+      $('#targetChips').innerHTML = db.vehicles.map(function (x) {
+        const on = !!v && x.id === v.id;
+        return '<button type="button" class="tchip' + (on ? ' on' : '') + '" data-tvid="' + x.id + '"' +
+          ' style="background:' + esc(x.color) + ';border-color:' + esc(shade(x.color, -0.3)) + ';color:' + esc(contrastText(x.color)) + '"' +
+          ' aria-pressed="' + (on ? 'true' : 'false') + '">' + (on ? '✓ ' : '') + esc(x.name) + '</button>';
+      }).join('');
+    }
+
     const wl = $('#waitingList');
     if (!db.seniors.length) {
       wl.innerHTML = '<p class="w-empty">등록된 어르신이 없습니다.<br>설정에서 어르신을 먼저 등록하세요.</p>';
@@ -385,17 +401,42 @@
     } else {
       wl.innerHTML = list.map(function (s) {
         const t = t12(timeOf(s));
-        return '<button type="button" class="witem" data-sid="' + s.id + '" aria-label="' + esc(s.name) + ' 차량에 추가">' +
+        return '<button type="button" class="witem" data-sid="' + s.id + '" aria-label="' + esc(s.name) + ' ' + (v ? esc(v.name) + '에 ' : '') + '추가">' +
           '<span class="wnm">' + esc(s.name) + '</span>' +
           (t ? '<span class="tmini"><i>' + t.period + '</i><b>' + t.hm + '</b></span>' : '') +
         '</button>';
       }).join('');
     }
-    flashSid = '';
+    $('#dockFoot').textContent = !hasVehicles ? '' :
+      (!db.seniors.length ? '' :
+        (n ? '이름을 누르면 ' + (v ? v.name : '차량') + '에 바로 들어갑니다' : '모든 어르신이 차량에 배정되었습니다'));
   }
 
-  function boardHTML(v) {
-    if (!v) return '<div class="board-empty-card"><p>차량을 선택하세요.</p></div>';
+  /* 대기창 도크를 펼치고 접는다 (화면 스크롤은 그대로) */
+  function toggleWait(open) {
+    waitOpen = !!open && db.vehicles.length > 0;
+    const dock = $('#dock');
+    dock.dataset.open = waitOpen ? 'true' : 'false';
+    $('#btnDockToggle').setAttribute('aria-expanded', waitOpen ? 'true' : 'false');
+    $('#dockChev').textContent = waitOpen ? '▾' : '▲';
+  }
+
+  /* 대기창에 잠깐 “김영희 → 2호차” 표시 */
+  function dockFlash(name, vname) {
+    const el = $('#dockTarget');
+    if (!el) return;
+    el.textContent = '✓ ' + name + ' → ' + vname;
+    if (dockFlashTimer) clearTimeout(dockFlashTimer);
+    dockFlashTimer = setTimeout(function () {
+      dockFlashTimer = null;
+      const x = $('#dockTarget');
+      if (!x) return;
+      const v = activeVehicle();
+      x.textContent = v ? '→ ' + v.name + '에 추가' : '';
+    }, 1900);
+  }
+
+  function boardHTML(v, isActive) {
     const riders = ridersOf(v.id);
     const drv = driverOf(v.id);
     const memo = curDay().memos[v.id] || '';
@@ -413,28 +454,37 @@
       }).join('') + '</div>';
     }
 
-    return '<div class="vboard" style="background:' + esc(v.color) + ';border-color:' + esc(line) + ';--vc-line:' + esc(line) + ';--vc-fg:' + esc(fg) + '">' +
+    return '<article class="vboard' + (isActive ? ' active' : '') + '" data-vid="' + v.id + '"' +
+        ' style="background:' + esc(v.color) + ';border-color:' + esc(line) + ';--vc-line:' + esc(line) + ';--vc-fg:' + esc(fg) + '">' +
       '<div class="vb-head">' +
         '<div class="vb-line1">' +
           '<span class="vb-name">' + esc(v.name) + '</span>' +
           (v.plate ? '<span class="vb-plate">' + esc(v.plate) + '</span>' : '') +
-        '</div>' +
-        '<div class="vb-line2">' +
-          '<span class="vb-driver">👤 ' + (drv ? esc(drv.name) : '<i>운전 미정</i>') + '</span>' +
           '<span class="vb-count">' + riders.length + '명</span>' +
         '</div>' +
+        '<div class="vb-line2">' +
+          '<button type="button" class="vb-driver-btn" data-vdrv="' + v.id + '" aria-label="' + esc(v.name) + ' 운전 선생님 고르기 — ' + (drv ? esc(drv.name) : '아직 정하지 않음') + '">' +
+            '<span class="vdb-label">운전</span>' +
+            '<span class="vdb-name' + (drv ? '' : ' muted') + '">' + (drv ? esc(drv.name) : '선택') + '</span>' +
+            '<span class="vdb-chev" aria-hidden="true">▾</span>' +
+          '</button>' +
+          '<button type="button" class="vb-target' + (isActive ? ' on' : '') + '" data-target="' + v.id + '"' +
+            ' aria-pressed="' + (isActive ? 'true' : 'false') + '">' +
+            (isActive ? '✓ 선택됨' : '＋ 여기에 배정') + '</button>' +
+        '</div>' +
+        (isActive ? '<div class="vb-active-tip">지금 이 차량에 배정 중 · 아래 대기자를 누르면 여기에 추가됩니다</div>' : '') +
       '</div>' +
       (riders.length
         ? '<div class="vb-list">' +
-            '<div class="vb-cap">' + shiftName + ' 시간순 · 누르면 대기창으로</div>' +
+            '<div class="vb-cap">' + shiftName + ' 시간순 · 이름을 누르면 대기창으로</div>' +
             '<div class="flow">' + col(left, 0) + col(right, left.length) + '</div>' +
           '</div>'
         : '<div class="vb-list"><p class="vb-none">아직 추가한 어르신이 없습니다.<br><b>아래 대기창에서 이름을 누르면</b> 여기에 1번부터 차례로 들어갑니다.</p></div>') +
       '<div class="vb-memo">' +
-        '<label for="memo">전달사항<span class="memo-ok" id="memoOk"></span></label>' +
-        '<textarea id="memo" rows="2" placeholder="예: 김영희 휠체어 지참, 8:30 출발">' + esc(memo) + '</textarea>' +
+        '<label for="memo-' + v.id + '">전달사항<span class="memo-ok" id="memoOk-' + v.id + '"></span></label>' +
+        '<textarea id="memo-' + v.id + '" data-memo="' + v.id + '" rows="2" placeholder="예: 휠체어 지참, 8:30 출발">' + esc(memo) + '</textarea>' +
       '</div>' +
-    '</div>';
+    '</article>';
   }
 
   function riderHTML(s, n) {
@@ -450,7 +500,7 @@
   /* ===================== 6. 사용창 동작 ===================== */
   function assign(sid) {
     const v = activeVehicle();
-    if (!v) { toast('먼저 차량을 선택해 주세요.'); openVehicleSheet(); return; }
+    if (!v) { toast('먼저 설정에서 차량을 등록해 주세요.'); return; }
     const s = seniorById(sid);
     if (!s) return;
     if (assignedIds()[sid]) return;
@@ -460,6 +510,12 @@
     saveDay();
     flashSid = sid;
     renderUse();
+    if (!waitingSeniors().length) {
+      /* 마지막 대기자까지 배정되면 도크를 접어 화면을 보여 준다 */
+      toast('대기 명단이 비었습니다 · 모든 어르신 배정 완료', { duration: 2200 });
+      toggleWait(false);
+    }
+    dockFlash(s.name, v.name);
   }
 
   function unassign(sid) {
@@ -492,88 +548,52 @@
     renderUse();
   }
 
+  /* 배정 대상 차량 정하기 — 차량 카드·뱃지·대기창 칩에서 부름 */
   function setVehicle(vid) {
+    if (!vehicleById(vid)) return;
+    if (ui.activeVid === vid) return;
     ui.activeVid = vid;
     saveUI();
     renderUse();
   }
 
-  function setDriver(did) {
-    const v = activeVehicle();
-    if (!v) return;
+  function setDriverFor(vid, did) {
+    if (!vehicleById(vid)) return;
     const day = curDay();
-    if (did) day.drivers[v.id] = did; else delete day.drivers[v.id];
+    if (did) day.drivers[vid] = did; else delete day.drivers[vid];
     /* 같은 날 다른 시간대 기록이 이미 있으면 거기에도 같이 반영 */
     const other = peekDay(ui.date, ui.shift === 'am' ? 'pm' : 'am');
     if (other && other.drivers) {
-      if (did) other.drivers[v.id] = did; else delete other.drivers[v.id];
+      if (did) other.drivers[vid] = did; else delete other.drivers[vid];
     }
     saveDay();
     renderUse();
   }
 
-  function onMemo(value) {
-    const v = activeVehicle();
-    if (!v) return;
-    curDay().memos[v.id] = value;
-    const ok = $('#memoOk');
+  function onMemo(vid, value) {
+    if (!vehicleById(vid)) return;
+    curDay().memos[vid] = value;
+    const ok = document.getElementById('memoOk-' + vid);
     if (ok) ok.textContent = '입력 중…';
     clearTimeout(memoTimer);
     memoTimer = setTimeout(function () {
       saveDay();
-      const el = $('#memoOk');
+      const el = document.getElementById('memoOk-' + vid);
       if (el) el.textContent = '저장됨 ✓';
       setTimeout(function () {
-        const e2 = $('#memoOk');
+        const e2 = document.getElementById('memoOk-' + vid);
         if (e2 && e2.textContent === '저장됨 ✓') e2.textContent = '';
       }, 1600);
     }, 300);
   }
 
-  /* ===================== 7. 고르기 시트 ===================== */
-  function openVehicleSheet() {
-    if (!db.vehicles.length) {
-      openSheet({
-        title: '차량 선택',
-        body: '<p class="hint">등록된 차량이 없습니다.</p>',
-        buttons: [{ label: '닫기' }, { label: '설정 열기', kind: 'primary', onClick: function () { goSettings(); } }]
-      });
-      return;
-    }
-    const cur = activeVehicle();
-    const day = curDay();
-    const body = '<div class="pick-list">' + db.vehicles.map(function (v) {
-      const n = (day.riders[v.id] || []).filter(function (sid) { return !!seniorById(sid); }).length;
-      const d = driverOf(v.id);
-      return '<button type="button" class="pick' + (cur && cur.id === v.id ? ' sel' : '') + '" data-vid="' + v.id + '"' +
-          ' style="--pc:' + esc(v.color) + ';--pc-line:' + esc(shade(v.color, -0.28)) + ';--pc-fg:' + esc(contrastText(v.color)) + '">' +
-        '<span class="pick-swatch"></span>' +
-        '<span class="pick-main">' +
-          '<span class="pick-name">' + esc(v.name) + '</span>' +
-          '<span class="pick-sub">' + (v.plate ? esc(v.plate) + ' · ' : '') + (d ? esc(d.name) + ' · ' : '') + n + '명</span>' +
-        '</span>' +
-        (cur && cur.id === v.id ? '<span class="pick-check">✓</span>' : '<span class="pick-chev">›</span>') +
-      '</button>';
-    }).join('') + '</div>' +
-      '<button class="btn ghost wide" type="button" data-act="go-settings" style="margin-top:12px">차량 · 운전 선생님 설정</button>';
-
-    const m = openSheet({ title: '차량 선택', body: body, buttons: [] });
-    $$('[data-vid]', m).forEach(function (b) {
-      b.addEventListener('click', function () {
-        setVehicle(b.dataset.vid);
-        closeSheet(m);
-      });
-    });
-    const gs = $('[data-act="go-settings"]', m);
-    if (gs) gs.addEventListener('click', function () { closeSheet(m); goSettings(); });
-  }
-
-  function openDriverSheet() {
-    const v = activeVehicle();
-    if (!v) { toast('먼저 차량을 선택해 주세요.'); openVehicleSheet(); return; }
+  /* ===================== 7. 운전 선생님 고르기 시트 ===================== */
+  function openDriverSheet(vid) {
+    const v = vehicleById(vid) || activeVehicle();
+    if (!v) { toast('먼저 설정에서 차량을 등록해 주세요.'); return; }
     if (!db.drivers.length) {
       openSheet({
-        title: '운전 선생님 선택',
+        title: v.name + ' 운전 선생님',
         body: '<p class="hint">등록된 운전 선생님이 없습니다.<br>설정에서 이름을 먼저 등록하세요.</p>',
         buttons: [{ label: '닫기' }, { label: '설정 열기', kind: 'primary', onClick: function () { closeSheet(); goSettings(); } }]
       });
@@ -592,12 +612,17 @@
         '</span>' +
         (isCur ? '<span class="pick-check">✓</span>' : '<span class="pick-chev">›</span>') +
       '</button>';
-    }).join('') + '</div>';
+    }).join('') +
+      (cur ? '<button type="button" class="pick driver-pick clear" data-did="">' +
+        '<span class="pick-avatar">–</span>' +
+        '<span class="pick-main"><span class="pick-name">운전 미정으로 두기</span></span>' +
+      '</button>' : '') +
+      '</div>';
 
     const m = openSheet({ title: v.name + ' 운전 선생님', body: body, buttons: [] });
     $$('[data-did]', m).forEach(function (b) {
       b.addEventListener('click', function () {
-        setDriver(b.dataset.did);
+        setDriverFor(v.id, b.dataset.did);
         closeSheet(m);
       });
     });
@@ -687,10 +712,13 @@
     if (!db.vehicles.length) {
       vl.innerHTML = '<li class="mg-empty">등록된 차량이 없습니다.</li>';
     } else {
-      vl.innerHTML = db.vehicles.map(function (v) {
-        const n = db.seniors.length;
+      vl.innerHTML = db.vehicles.map(function (v, i) {
         return '<li class="mg-row" data-vid="' + v.id + '">' +
           '<span class="swatch" style="background:' + esc(v.color) + ';border-color:' + esc(shade(v.color, -0.3)) + '"></span>' +
+          '<span class="veh-move">' +
+            '<button type="button" data-vact="up" aria-label="' + esc(v.name) + ' 위로"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
+            '<button type="button" data-vact="down" aria-label="' + esc(v.name) + ' 아래로"' + (i === db.vehicles.length - 1 ? ' disabled' : '') + '>▼</button>' +
+          '</span>' +
           '<div class="mg-main">' +
             '<div class="mg-name">' + esc(v.name) + (v.plate ? '<span class="mg-plate">' + esc(v.plate) + '</span>' : '') + '</div>' +
             '<div class="mg-sub">' + esc(colorName(v.color)) + '</div>' +
@@ -744,6 +772,7 @@
   }
 
   function goSettings() {
+    waitOpen = false;
     ui.screen = 'settings';
     saveUI();
     render();
@@ -804,6 +833,20 @@
 
   function renderVehiclesListQuick() {
     if (ui.screen === 'settings') renderSettings(); else renderUse();
+  }
+
+  /* 설정 목록에서 차량 순서 바꾸기 — 이 순서가 사용창 카드 순서다 */
+  function moveVehicle(vid, dir) {
+    let i = -1;
+    for (let k = 0; k < db.vehicles.length; k++) if (db.vehicles[k].id === vid) { i = k; break; }
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= db.vehicles.length) return;
+    const tmp = db.vehicles[i];
+    db.vehicles[i] = db.vehicles[j];
+    db.vehicles[j] = tmp;
+    saveDB();
+    renderSettings();
+    toast(db.vehicles[j].name + '을(를) ' + (j + 1) + '번째로 옮겼습니다', { duration: 1800 });
   }
 
   function openDriverForm(driver) {
@@ -2145,12 +2188,18 @@
     });
 
     /* 고르기 */
-    $('#btnVehicle').addEventListener('click', openVehicleSheet);
-    $('#btnDriver').addEventListener('click', openDriverSheet);
     $('#btnYesterday').addEventListener('click', doYesterday);
     $('#btnShare').addEventListener('click', openShare);
 
-    /* 차량 판 (이름 누르면 취소) */
+    /* 대기창 도크 */
+    $('#btnDockToggle').addEventListener('click', function () { toggleWait(!waitOpen); });
+    $('#btnDockClose').addEventListener('click', function () { toggleWait(false); });
+    $('#targetChips').addEventListener('click', function (e) {
+      const chip = e.target.closest('[data-tvid]');
+      if (chip) setVehicle(chip.dataset.tvid);
+    });
+
+    /* 차량 카드 — 이름 누르면 제거, 카드·뱃지 누르면 배정 대상, 운전 버튼은 운전 선택 */
     $('#board').addEventListener('click', function (e) {
       const act = e.target.closest('[data-act]');
       if (act) {
@@ -2158,14 +2207,20 @@
         else if (act.dataset.act === 'sample') startSample();
         return;
       }
+      const drvBtn = e.target.closest('[data-vdrv]');
+      if (drvBtn) { openDriverSheet(drvBtn.dataset.vdrv); return; }
       const row = e.target.closest('.rider[data-sid]');
-      if (row) unassign(row.dataset.sid);
+      if (row) { unassign(row.dataset.sid); return; }
+      if (e.target.closest('.vb-memo')) return;
+      const card = e.target.closest('.vboard[data-vid]');
+      if (card) setVehicle(card.dataset.vid);
     });
     $('#board').addEventListener('input', function (e) {
-      if (e.target && e.target.id === 'memo') onMemo(e.target.value);
+      const ta = e.target;
+      if (ta && ta.dataset && ta.dataset.memo) onMemo(ta.dataset.memo, ta.value);
     });
 
-    /* 대기창 (이름 누르면 추가) */
+    /* 대기창 (이름 누르면 배정 대상 차량에 추가) */
     $('#waitingList').addEventListener('click', function (e) {
       const row = e.target.closest('.witem[data-sid]');
       if (row) assign(row.dataset.sid);
@@ -2179,6 +2234,8 @@
       const row = btn.closest('[data-vid]');
       const v = vehicleById(row.dataset.vid);
       if (!v) return;
+      if (btn.dataset.vact === 'up') { moveVehicle(v.id, -1); return; }
+      if (btn.dataset.vact === 'down') { moveVehicle(v.id, 1); return; }
       if (btn.dataset.vact === 'edit') { openVehicleForm(v); return; }
       const n = (curDay().riders[v.id] || []).filter(function (sid) { return !!seniorById(sid); }).length;
       confirmSheet('차량 삭제',
